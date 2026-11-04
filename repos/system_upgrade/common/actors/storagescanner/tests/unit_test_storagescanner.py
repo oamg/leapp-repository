@@ -255,7 +255,7 @@ def test_get_lsblk_info(monkeypatch):
     bytes_per_gb = 1 << 30
 
     def get_lsblk_devices_mocked(cmd):
-        if cmd == ['lsblk', '-pb', '--json', '--output', 'NAME,MAJ:MIN,RM,SIZE,RO,TYPE,MOUNTPOINT,PKNAME']:
+        if cmd == ['lsblk', '-pb', '--json', '--output', 'NAME,MAJ:MIN,RM,SIZE,RO,TYPE,MOUNTPOINT,PKNAME,UUID']:
             # The output corresponds to the lsblk command above: device sizes are printed in bytes and
             # device names are printed as full device paths. Without the --raw option, lsblk reports
             # nested devices (e.g. partitions) under the 'children' key of their parent device.
@@ -269,6 +269,7 @@ def test_get_lsblk_info(monkeypatch):
                     'type': 'disk',
                     'mountpoint': None,
                     'pkname': None,
+                    'uuid': None,
                     'children': [
                         {
                             'name': '/dev/vda1',
@@ -278,7 +279,8 @@ def test_get_lsblk_info(monkeypatch):
                             'ro': False,
                             'type': 'part',
                             'mountpoint': '/boot',
-                            'pkname': '/dev/vda'
+                            'pkname': '/dev/vda',
+                            'uuid': 'uuid-vda1'
                         },
                         {
                             'name': '/dev/vda2',
@@ -288,7 +290,8 @@ def test_get_lsblk_info(monkeypatch):
                             'ro': False,
                             'type': 'part',
                             'mountpoint': None,
-                            'pkname': '/dev/vda'
+                            'pkname': '/dev/vda',
+                            'uuid': 'uuid-vda2'
                         }
                     ]
                 },
@@ -300,7 +303,8 @@ def test_get_lsblk_info(monkeypatch):
                     'ro': False,
                     'type': 'lvm',
                     'mountpoint': '/',
-                    'pkname': None
+                    'pkname': None,
+                    'uuid': 'uuid-root'
                 },
                 {
                     'name': '/dev/mapper/rhel_ibm--p8--kvm--03--guest--02-swap',
@@ -310,7 +314,8 @@ def test_get_lsblk_info(monkeypatch):
                     'ro': False,
                     'type': 'lvm',
                     'mountpoint': '[SWAP]',
-                    'pkname': None
+                    'pkname': None,
+                    'uuid': 'uuid-swap'
                 },
                 {
                     'name': '/dev/mapper/luks-01b60fff-a2a8-4c03-893f-056bfc3f06f6',
@@ -320,7 +325,8 @@ def test_get_lsblk_info(monkeypatch):
                     'ro': False,
                     'type': 'crypt',
                     'mountpoint': None,
-                    'pkname': '/dev/nvme0n1p1'
+                    'pkname': '/dev/nvme0n1p1',
+                    'uuid': 'uuid-luks'
                 },
                 {
                     'name': '/dev/nvme0n1p1',
@@ -330,7 +336,8 @@ def test_get_lsblk_info(monkeypatch):
                     'ro': False,
                     'type': 'part',
                     'mountpoint': None,
-                    'pkname': '/dev/nvme0n1'
+                    'pkname': '/dev/nvme0n1',
+                    'uuid': None
                 },
                 {
                     'name': '/dev/sdb',
@@ -341,6 +348,7 @@ def test_get_lsblk_info(monkeypatch):
                     'type': 'disk',
                     'mountpoint': None,
                     'pkname': None,
+                    'uuid': None,
                     'children': [
                         {
                             'name': '/dev/sdb1',
@@ -351,7 +359,8 @@ def test_get_lsblk_info(monkeypatch):
                             'type': 'part',
                             # mount points can contain whitespaces, which the JSON output keeps intact
                             'mountpoint': '/mnt/directory with whitespaces',
-                            'pkname': '/dev/sdb'
+                            'pkname': '/dev/sdb',
+                            'uuid': 'uuid-sdb1'
                         }
                     ]
                 }
@@ -394,7 +403,8 @@ def test_get_lsblk_info(monkeypatch):
             tp='disk',
             mountpoint='',
             parent_name='',
-            parent_path=''),
+            parent_path='',
+            uuid=''),
         LsblkEntry(
             name='vda1',
             kname='vda1',
@@ -406,7 +416,8 @@ def test_get_lsblk_info(monkeypatch):
             tp='part',
             mountpoint='/boot',
             parent_name='vda',
-            parent_path='/dev/vda'),
+            parent_path='/dev/vda',
+            uuid='uuid-vda1'),
         LsblkEntry(
             name='vda2',
             kname='vda2',
@@ -418,7 +429,8 @@ def test_get_lsblk_info(monkeypatch):
             tp='part',
             mountpoint='',
             parent_name='vda',
-            parent_path='/dev/vda'),
+            parent_path='/dev/vda',
+            uuid='uuid-vda2'),
         LsblkEntry(
             name='rhel_ibm--p8--kvm--03--guest--02-root',
             kname='kname1',
@@ -430,7 +442,8 @@ def test_get_lsblk_info(monkeypatch):
             tp='lvm',
             mountpoint='/',
             parent_name='',
-            parent_path=''),
+            parent_path='',
+            uuid='uuid-root'),
         LsblkEntry(
             name='rhel_ibm--p8--kvm--03--guest--02-swap',
             kname='kname2',
@@ -442,7 +455,8 @@ def test_get_lsblk_info(monkeypatch):
             tp='lvm',
             mountpoint='[SWAP]',
             parent_name='',
-            parent_path=''),
+            parent_path='',
+            uuid='uuid-swap'),
         LsblkEntry(
             name='luks-01b60fff-a2a8-4c03-893f-056bfc3f06f6',
             kname='dm-0',
@@ -454,7 +468,8 @@ def test_get_lsblk_info(monkeypatch):
             tp='crypt',
             mountpoint='',
             parent_name='nvme0n1p1',
-            parent_path='/dev/nvme0n1p1'),
+            parent_path='/dev/nvme0n1p1',
+            uuid='uuid-luks'),
         LsblkEntry(
             name='nvme0n1p1',
             kname='nvme0n1p1',
@@ -466,7 +481,8 @@ def test_get_lsblk_info(monkeypatch):
             tp='part',
             mountpoint='',
             parent_name='nvme0n1',
-            parent_path='/dev/nvme0n1'),
+            parent_path='/dev/nvme0n1',
+            uuid=''),
         LsblkEntry(
             name='sdb',
             kname='sdb',
@@ -478,7 +494,8 @@ def test_get_lsblk_info(monkeypatch):
             tp='disk',
             mountpoint='',
             parent_name='',
-            parent_path=''),
+            parent_path='',
+            uuid=''),
         LsblkEntry(
             name='sdb1',
             kname='sdb1',
@@ -490,7 +507,8 @@ def test_get_lsblk_info(monkeypatch):
             tp='part',
             mountpoint='/mnt/directory with whitespaces',
             parent_name='sdb',
-            parent_path='/dev/sdb'),
+            parent_path='/dev/sdb',
+            uuid='uuid-sdb1'),
         ]
 
     actual = storagescanner._get_lsblk_info()
@@ -504,7 +522,7 @@ def test_get_lsblk_info_with_string_json_values(monkeypatch):
     values as JSON strings instead of using JSON booleans and numbers.
     """
     def get_lsblk_devices_mocked(cmd):
-        if cmd == ['lsblk', '-pb', '--json', '--output', 'NAME,MAJ:MIN,RM,SIZE,RO,TYPE,MOUNTPOINT,PKNAME']:
+        if cmd == ['lsblk', '-pb', '--json', '--output', 'NAME,MAJ:MIN,RM,SIZE,RO,TYPE,MOUNTPOINT,PKNAME,UUID']:
             return [
                 {
                     'name': '/dev/vda',
@@ -515,6 +533,7 @@ def test_get_lsblk_info_with_string_json_values(monkeypatch):
                     'type': 'disk',
                     'mountpoint': None,
                     'pkname': None,
+                    'uuid': None,
                     'children': [
                         {
                             'name': '/dev/vda1',
@@ -524,7 +543,8 @@ def test_get_lsblk_info_with_string_json_values(monkeypatch):
                             'ro': '0',
                             'type': 'part',
                             'mountpoint': '/boot',
-                            'pkname': '/dev/vda'
+                            'pkname': '/dev/vda',
+                            'uuid': 'uuid-vda1'
                         }
                     ]
                 }
@@ -551,7 +571,8 @@ def test_get_lsblk_info_with_string_json_values(monkeypatch):
             tp='disk',
             mountpoint='',
             parent_name='',
-            parent_path=''),
+            parent_path='',
+            uuid=''),
         LsblkEntry(
             name='vda1',
             kname='vda1',
@@ -563,7 +584,8 @@ def test_get_lsblk_info_with_string_json_values(monkeypatch):
             tp='part',
             mountpoint='/boot',
             parent_name='vda',
-            parent_path='/dev/vda'),
+            parent_path='/dev/vda',
+            uuid='uuid-vda1'),
         ]
 
     actual = storagescanner._get_lsblk_info()

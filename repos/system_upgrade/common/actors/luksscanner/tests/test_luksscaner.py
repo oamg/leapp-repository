@@ -105,20 +105,20 @@ def test_actor_with_luks(monkeypatch, current_actor_context, variant, luks_versi
     with_luks = [
         LsblkEntry(
             name='/dev/nvme0n1', kname='/dev/nvme0n1', maj_min='259:0', rm='0', size='10G', bsize=10*(1 << 39),
-            ro='0', tp='disk', parent_name='', parent_path='', mountpoint=''
+            ro='0', tp='disk', parent_name='', parent_path='', mountpoint='', uuid=''
         ),
         LsblkEntry(
             name='/dev/nvme0n1p3', kname='/dev/nvme0n1p3', maj_min='259:3', rm='0', size='10G', bsize=10*(1 << 39),
-            ro='0', tp='part', parent_name='nvme0n1', parent_path='/dev/nvme0n1', mountpoint=''
+            ro='0', tp='part', parent_name='nvme0n1', parent_path='/dev/nvme0n1', mountpoint='', uuid=''
         ),
         LsblkEntry(
             name='/dev/mapper/tst1', kname='/dev/dm-0', maj_min='253:0', rm='0', size='9G', bsize=9*(1 << 39), ro='0',
-            tp='crypt', parent_name='nvme0n1p3', parent_path='/dev/nvme0n1p3', mountpoint=''
+            tp='crypt', parent_name='nvme0n1p3', parent_path='/dev/nvme0n1p3', mountpoint='', uuid=''
         ),
         # PKNAME is not set, so this crypt device will be ignored
         LsblkEntry(
             name='/dev/mapper/tst2', kname='/dev/dm-1', maj_min='253:0', rm='0', size='9G', bsize=9*(1 << 39), ro='0',
-            tp='crypt', parent_name='', parent_path='', mountpoint=''
+            tp='crypt', parent_name='', parent_path='', mountpoint='', uuid=''
         )
     ]
 
