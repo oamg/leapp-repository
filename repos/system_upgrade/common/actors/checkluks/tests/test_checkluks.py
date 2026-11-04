@@ -148,7 +148,8 @@ LSBLK_ENTRY = LsblkEntry(
     tp="crypt",
     mountpoint="/",
     parent_name="",
-    parent_path=""
+    parent_path="",
+    uuid=""
 )
 
 

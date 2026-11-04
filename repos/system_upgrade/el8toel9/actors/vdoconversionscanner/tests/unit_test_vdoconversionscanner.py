@@ -28,7 +28,8 @@ def _lsblk_entry(prefix, number, types, size='128G', bsize=2 ** 37):
         tp=types[random.randint(0, len(types) - 1)],
         mountpoint='',
         parent_name='',
-        parent_path='')
+        parent_path='',
+        uuid='')
 
 
 @aslist

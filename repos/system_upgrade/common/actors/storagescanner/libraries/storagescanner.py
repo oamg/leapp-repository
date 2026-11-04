@@ -252,7 +252,7 @@ def _get_lsblk_info_for_devpath(dev_path):
 @aslist
 def _get_lsblk_info():
     """ Collect storage info from lsblk command """
-    cmd = ['lsblk', '-pb', '--json', '--output', 'NAME,MAJ:MIN,RM,SIZE,RO,TYPE,MOUNTPOINT,PKNAME']
+    cmd = ['lsblk', '-pb', '--json', '--output', 'NAME,MAJ:MIN,RM,SIZE,RO,TYPE,MOUNTPOINT,PKNAME,UUID']
     lsblk_devices = _get_lsblk_devices(cmd)
     for device in _iter_lsblk_devices(lsblk_devices):
         dev_path = _normalize_lsblk_value(device, 'name')
@@ -279,7 +279,8 @@ def _get_lsblk_info():
             tp=_normalize_lsblk_value(device, 'type'),
             mountpoint=_normalize_lsblk_value(device, 'mountpoint'),
             parent_name=parent_name,
-            parent_path=parent_path)
+            parent_path=parent_path,
+            uuid=_normalize_lsblk_value(device, 'uuid'))
 
 
 @aslist
