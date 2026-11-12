@@ -1,8 +1,8 @@
 {
-    "datetime": "202609092337Z",
-    "version_format": "2.0.0",
+    "datetime": "202612021410Z",
+    "version_format": "2.1.0",
     "provided_data_streams": [
-        "5.0"
+        "6.0"
     ],
     "mapping": [
         {
@@ -548,6 +548,14 @@
                 },
                 {
                     "major_version": "10",
+                    "repoid": "rhel-10-for-aarch64-baseos-e6s-rpms",
+                    "arch": "aarch64",
+                    "channel": "e6s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "10",
                     "repoid": "rhel-10-for-aarch64-baseos-eus-rpms",
                     "arch": "aarch64",
                     "channel": "eus",
@@ -580,6 +588,14 @@
                 },
                 {
                     "major_version": "10",
+                    "repoid": "rhel-10-for-ppc64le-baseos-e6s-rpms",
+                    "arch": "ppc64le",
+                    "channel": "e6s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "10",
                     "repoid": "rhel-10-for-ppc64le-baseos-eus-rpms",
                     "arch": "ppc64le",
                     "channel": "eus",
@@ -607,6 +623,14 @@
                     "repoid": "rhel-10-for-s390x-baseos-e4s-rpms",
                     "arch": "s390x",
                     "channel": "e4s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "10",
+                    "repoid": "rhel-10-for-s390x-baseos-e6s-rpms",
+                    "arch": "s390x",
+                    "channel": "e6s",
                     "repo_type": "rpm",
                     "distro": "rhel"
                 },
@@ -657,6 +681,14 @@
                     "repoid": "rhel-10-for-x86_64-baseos-e4s-rpms",
                     "arch": "x86_64",
                     "channel": "e4s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "10",
+                    "repoid": "rhel-10-for-x86_64-baseos-e6s-rpms",
+                    "arch": "x86_64",
+                    "channel": "e6s",
                     "repo_type": "rpm",
                     "distro": "rhel"
                 },
@@ -892,6 +924,14 @@
                 },
                 {
                     "major_version": "10",
+                    "repoid": "rhel-10-for-aarch64-appstream-e6s-rpms",
+                    "arch": "aarch64",
+                    "channel": "e6s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "10",
                     "repoid": "rhel-10-for-aarch64-appstream-eus-rpms",
                     "arch": "aarch64",
                     "channel": "eus",
@@ -924,6 +964,14 @@
                 },
                 {
                     "major_version": "10",
+                    "repoid": "rhel-10-for-ppc64le-appstream-e6s-rpms",
+                    "arch": "ppc64le",
+                    "channel": "e6s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "10",
                     "repoid": "rhel-10-for-ppc64le-appstream-eus-rpms",
                     "arch": "ppc64le",
                     "channel": "eus",
@@ -951,6 +999,14 @@
                     "repoid": "rhel-10-for-s390x-appstream-e4s-rpms",
                     "arch": "s390x",
                     "channel": "e4s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "10",
+                    "repoid": "rhel-10-for-s390x-appstream-e6s-rpms",
+                    "arch": "s390x",
+                    "channel": "e6s",
                     "repo_type": "rpm",
                     "distro": "rhel"
                 },
@@ -1001,6 +1057,14 @@
                     "repoid": "rhel-10-for-x86_64-appstream-e4s-rpms",
                     "arch": "x86_64",
                     "channel": "e4s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "10",
+                    "repoid": "rhel-10-for-x86_64-appstream-e6s-rpms",
+                    "arch": "x86_64",
+                    "channel": "e6s",
                     "repo_type": "rpm",
                     "distro": "rhel"
                 },
@@ -1104,6 +1168,14 @@
                 },
                 {
                     "major_version": "10",
+                    "repoid": "codeready-builder-for-rhel-10-aarch64-e6s-rpms",
+                    "arch": "aarch64",
+                    "channel": "e6s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "10",
                     "repoid": "codeready-builder-for-rhel-10-aarch64-eus-rpms",
                     "arch": "aarch64",
                     "channel": "eus",
@@ -1115,6 +1187,14 @@
                     "repoid": "codeready-builder-for-rhel-10-aarch64-rpms",
                     "arch": "aarch64",
                     "channel": "ga",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "10",
+                    "repoid": "codeready-builder-for-rhel-10-ppc64le-e6s-rpms",
+                    "arch": "ppc64le",
+                    "channel": "e6s",
                     "repo_type": "rpm",
                     "distro": "rhel"
                 },
@@ -1172,6 +1252,14 @@
                 },
                 {
                     "major_version": "10",
+                    "repoid": "codeready-builder-for-rhel-10-s390x-e6s-rpms",
+                    "arch": "s390x",
+                    "channel": "e6s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "10",
                     "repoid": "codeready-builder-for-rhel-10-s390x-eus-rpms",
                     "arch": "s390x",
                     "channel": "eus",
@@ -1183,6 +1271,14 @@
                     "repoid": "codeready-builder-for-rhel-10-s390x-rpms",
                     "arch": "s390x",
                     "channel": "ga",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "10",
+                    "repoid": "codeready-builder-for-rhel-10-x86_64-e6s-rpms",
+                    "arch": "x86_64",
+                    "channel": "e6s",
                     "repo_type": "rpm",
                     "distro": "rhel"
                 },
@@ -1510,6 +1606,14 @@
                 },
                 {
                     "major_version": "10",
+                    "repoid": "rhel-10-for-aarch64-rt-e6s-rpms",
+                    "arch": "aarch64",
+                    "channel": "e6s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "10",
                     "repoid": "rhel-10-for-aarch64-rt-eus-rpms",
                     "arch": "aarch64",
                     "channel": "eus",
@@ -1534,6 +1638,14 @@
                 },
                 {
                     "major_version": "10",
+                    "repoid": "rhel-10-for-ppc64le-rt-e6s-rpms",
+                    "arch": "ppc64le",
+                    "channel": "e6s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "10",
                     "repoid": "rhel-10-for-ppc64le-rt-eus-rpms",
                     "arch": "ppc64le",
                     "channel": "eus",
@@ -1553,6 +1665,14 @@
                     "repoid": "rhel-10-for-s390x-rt-beta-rpms",
                     "arch": "s390x",
                     "channel": "beta",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "10",
+                    "repoid": "rhel-10-for-s390x-rt-e6s-rpms",
+                    "arch": "s390x",
+                    "channel": "e6s",
                     "repo_type": "rpm",
                     "distro": "rhel"
                 },
@@ -1585,6 +1705,14 @@
                     "repoid": "rhel-10-for-x86_64-rt-e4s-rpms",
                     "arch": "x86_64",
                     "channel": "e4s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "10",
+                    "repoid": "rhel-10-for-x86_64-rt-e6s-rpms",
+                    "arch": "x86_64",
+                    "channel": "e6s",
                     "repo_type": "rpm",
                     "distro": "rhel"
                 },
@@ -1675,6 +1803,14 @@
                 },
                 {
                     "major_version": "10",
+                    "repoid": "rhel-10-for-aarch64-nfv-e6s-rpms",
+                    "arch": "aarch64",
+                    "channel": "e6s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "10",
                     "repoid": "rhel-10-for-aarch64-nfv-eus-rpms",
                     "arch": "aarch64",
                     "channel": "eus",
@@ -1699,6 +1835,14 @@
                 },
                 {
                     "major_version": "10",
+                    "repoid": "rhel-10-for-ppc64le-nfv-e6s-rpms",
+                    "arch": "ppc64le",
+                    "channel": "e6s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "10",
                     "repoid": "rhel-10-for-ppc64le-nfv-eus-rpms",
                     "arch": "ppc64le",
                     "channel": "eus",
@@ -1718,6 +1862,14 @@
                     "repoid": "rhel-10-for-s390x-nfv-beta-rpms",
                     "arch": "s390x",
                     "channel": "beta",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "10",
+                    "repoid": "rhel-10-for-s390x-nfv-e6s-rpms",
+                    "arch": "s390x",
+                    "channel": "e6s",
                     "repo_type": "rpm",
                     "distro": "rhel"
                 },
@@ -1755,6 +1907,14 @@
                 },
                 {
                     "major_version": "10",
+                    "repoid": "rhel-10-for-x86_64-nfv-e6s-rpms",
+                    "arch": "x86_64",
+                    "channel": "e6s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "10",
                     "repoid": "rhel-10-for-x86_64-nfv-eus-rpms",
                     "arch": "x86_64",
                     "channel": "eus",
@@ -1779,6 +1939,14 @@
                     "repoid": "rhel-10-for-aarch64-sap-netweaver-beta-rpms",
                     "arch": "aarch64",
                     "channel": "beta",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "10",
+                    "repoid": "rhel-10-for-aarch64-sap-netweaver-e6s-rpms",
+                    "arch": "aarch64",
+                    "channel": "e6s",
                     "repo_type": "rpm",
                     "distro": "rhel"
                 },
@@ -1816,6 +1984,14 @@
                 },
                 {
                     "major_version": "10",
+                    "repoid": "rhel-10-for-ppc64le-sap-netweaver-e6s-rpms",
+                    "arch": "ppc64le",
+                    "channel": "e6s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "10",
                     "repoid": "rhel-10-for-ppc64le-sap-netweaver-eus-rpms",
                     "arch": "ppc64le",
                     "channel": "eus",
@@ -1843,6 +2019,14 @@
                     "repoid": "rhel-10-for-s390x-sap-netweaver-e4s-rpms",
                     "arch": "s390x",
                     "channel": "e4s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "10",
+                    "repoid": "rhel-10-for-s390x-sap-netweaver-e6s-rpms",
+                    "arch": "s390x",
+                    "channel": "e6s",
                     "repo_type": "rpm",
                     "distro": "rhel"
                 },
@@ -1898,6 +2082,14 @@
                 },
                 {
                     "major_version": "10",
+                    "repoid": "rhel-10-for-x86_64-sap-netweaver-e6s-rpms",
+                    "arch": "x86_64",
+                    "channel": "e6s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "10",
                     "repoid": "rhel-10-for-x86_64-sap-netweaver-eus-rhui-rpms",
                     "arch": "x86_64",
                     "channel": "eus",
@@ -1937,6 +2129,14 @@
             "entries": [
                 {
                     "major_version": "10",
+                    "repoid": "rhel-10-for-aarch64-sap-solutions-e6s-rpms",
+                    "arch": "aarch64",
+                    "channel": "e6s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "10",
                     "repoid": "rhel-10-for-aarch64-sap-solutions-rpms",
                     "arch": "aarch64",
                     "channel": "ga",
@@ -1953,9 +2153,25 @@
                 },
                 {
                     "major_version": "10",
+                    "repoid": "rhel-10-for-ppc64le-sap-solutions-e6s-rpms",
+                    "arch": "ppc64le",
+                    "channel": "e6s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "10",
                     "repoid": "rhel-10-for-ppc64le-sap-solutions-rpms",
                     "arch": "ppc64le",
                     "channel": "ga",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "10",
+                    "repoid": "rhel-10-for-s390x-sap-solutions-e6s-rpms",
+                    "arch": "s390x",
+                    "channel": "e6s",
                     "repo_type": "rpm",
                     "distro": "rhel"
                 },
@@ -1990,6 +2206,14 @@
                     "repoid": "rhel-10-for-x86_64-sap-solutions-e4s-rpms",
                     "arch": "x86_64",
                     "channel": "e4s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "10",
+                    "repoid": "rhel-10-for-x86_64-sap-solutions-e6s-rpms",
+                    "arch": "x86_64",
+                    "channel": "e6s",
                     "repo_type": "rpm",
                     "distro": "rhel"
                 },
@@ -2129,6 +2353,14 @@
                 },
                 {
                     "major_version": "10",
+                    "repoid": "rhel-10-for-aarch64-highavailability-e6s-rpms",
+                    "arch": "aarch64",
+                    "channel": "e6s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "10",
                     "repoid": "rhel-10-for-aarch64-highavailability-eus-rpms",
                     "arch": "aarch64",
                     "channel": "eus",
@@ -2161,6 +2393,14 @@
                 },
                 {
                     "major_version": "10",
+                    "repoid": "rhel-10-for-ppc64le-highavailability-e6s-rpms",
+                    "arch": "ppc64le",
+                    "channel": "e6s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "10",
                     "repoid": "rhel-10-for-ppc64le-highavailability-eus-rpms",
                     "arch": "ppc64le",
                     "channel": "eus",
@@ -2188,6 +2428,14 @@
                     "repoid": "rhel-10-for-s390x-highavailability-e4s-rpms",
                     "arch": "s390x",
                     "channel": "e4s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "10",
+                    "repoid": "rhel-10-for-s390x-highavailability-e6s-rpms",
+                    "arch": "s390x",
+                    "channel": "e6s",
                     "repo_type": "rpm",
                     "distro": "rhel"
                 },
@@ -2238,6 +2486,14 @@
                     "repoid": "rhel-10-for-x86_64-highavailability-e4s-rpms",
                     "arch": "x86_64",
                     "channel": "e4s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "10",
+                    "repoid": "rhel-10-for-x86_64-highavailability-e6s-rpms",
+                    "arch": "x86_64",
+                    "channel": "e6s",
                     "repo_type": "rpm",
                     "distro": "rhel"
                 },
@@ -2423,6 +2679,14 @@
                     "repoid": "satellite-client-6-for-rhel-10-x86_64-e4s-rpms",
                     "arch": "x86_64",
                     "channel": "e4s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "10",
+                    "repoid": "satellite-client-6-for-rhel-10-x86_64-e6s-rpms",
+                    "arch": "x86_64",
+                    "channel": "e6s",
                     "repo_type": "rpm",
                     "distro": "rhel"
                 },
@@ -2711,6 +2975,14 @@
                 },
                 {
                     "major_version": "8",
+                    "repoid": "rhel-8-for-aarch64-baseos-e6s-rpms",
+                    "arch": "aarch64",
+                    "channel": "e6s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "8",
                     "repoid": "rhel-8-for-aarch64-baseos-eus-rpms",
                     "arch": "aarch64",
                     "channel": "eus",
@@ -2743,6 +3015,14 @@
                 },
                 {
                     "major_version": "8",
+                    "repoid": "rhel-8-for-ppc64le-baseos-e6s-rpms",
+                    "arch": "ppc64le",
+                    "channel": "e6s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "8",
                     "repoid": "rhel-8-for-ppc64le-baseos-eus-rpms",
                     "arch": "ppc64le",
                     "channel": "eus",
@@ -2770,6 +3050,14 @@
                     "repoid": "rhel-8-for-s390x-baseos-e4s-rpms",
                     "arch": "s390x",
                     "channel": "e4s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "8",
+                    "repoid": "rhel-8-for-s390x-baseos-e6s-rpms",
+                    "arch": "s390x",
+                    "channel": "e6s",
                     "repo_type": "rpm",
                     "distro": "rhel"
                 },
@@ -2828,6 +3116,14 @@
                     "repoid": "rhel-8-for-x86_64-baseos-e4s-rpms",
                     "arch": "x86_64",
                     "channel": "e4s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "8",
+                    "repoid": "rhel-8-for-x86_64-baseos-e6s-rpms",
+                    "arch": "x86_64",
+                    "channel": "e6s",
                     "repo_type": "rpm",
                     "distro": "rhel"
                 },
@@ -3058,6 +3354,14 @@
                 },
                 {
                     "major_version": "8",
+                    "repoid": "rhel-8-for-aarch64-appstream-e6s-rpms",
+                    "arch": "aarch64",
+                    "channel": "e6s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "8",
                     "repoid": "rhel-8-for-aarch64-appstream-eus-rpms",
                     "arch": "aarch64",
                     "channel": "eus",
@@ -3090,6 +3394,14 @@
                 },
                 {
                     "major_version": "8",
+                    "repoid": "rhel-8-for-ppc64le-appstream-e6s-rpms",
+                    "arch": "ppc64le",
+                    "channel": "e6s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "8",
                     "repoid": "rhel-8-for-ppc64le-appstream-eus-rpms",
                     "arch": "ppc64le",
                     "channel": "eus",
@@ -3117,6 +3429,14 @@
                     "repoid": "rhel-8-for-s390x-appstream-e4s-rpms",
                     "arch": "s390x",
                     "channel": "e4s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "8",
+                    "repoid": "rhel-8-for-s390x-appstream-e6s-rpms",
+                    "arch": "s390x",
+                    "channel": "e6s",
                     "repo_type": "rpm",
                     "distro": "rhel"
                 },
@@ -3175,6 +3495,14 @@
                     "repoid": "rhel-8-for-x86_64-appstream-e4s-rpms",
                     "arch": "x86_64",
                     "channel": "e4s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "8",
+                    "repoid": "rhel-8-for-x86_64-appstream-e6s-rpms",
+                    "arch": "x86_64",
+                    "channel": "e6s",
                     "repo_type": "rpm",
                     "distro": "rhel"
                 },
@@ -3689,6 +4017,14 @@
                 },
                 {
                     "major_version": "8",
+                    "repoid": "rhel-8-for-x86_64-rt-e6s-rpms",
+                    "arch": "x86_64",
+                    "channel": "e6s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "8",
                     "repoid": "rhel-8-for-x86_64-rt-rpms",
                     "arch": "x86_64",
                     "channel": "ga",
@@ -3766,6 +4102,14 @@
                 },
                 {
                     "major_version": "8",
+                    "repoid": "rhel-8-for-x86_64-nfv-e6s-rpms",
+                    "arch": "x86_64",
+                    "channel": "e6s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "8",
                     "repoid": "rhel-8-for-x86_64-nfv-rpms",
                     "arch": "x86_64",
                     "channel": "ga",
@@ -3795,6 +4139,14 @@
                 },
                 {
                     "major_version": "8",
+                    "repoid": "rhel-8-for-ppc64le-sap-netweaver-e6s-rpms",
+                    "arch": "ppc64le",
+                    "channel": "e6s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "8",
                     "repoid": "rhel-8-for-ppc64le-sap-netweaver-eus-rpms",
                     "arch": "ppc64le",
                     "channel": "eus",
@@ -3814,6 +4166,14 @@
                     "repoid": "rhel-8-for-s390x-sap-netweaver-beta-rpms",
                     "arch": "s390x",
                     "channel": "beta",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "8",
+                    "repoid": "rhel-8-for-s390x-sap-netweaver-e6s-rpms",
+                    "arch": "s390x",
+                    "channel": "e6s",
                     "repo_type": "rpm",
                     "distro": "rhel"
                 },
@@ -3864,6 +4224,14 @@
                     "repoid": "rhel-8-for-x86_64-sap-netweaver-e4s-rpms",
                     "arch": "x86_64",
                     "channel": "e4s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "8",
+                    "repoid": "rhel-8-for-x86_64-sap-netweaver-e6s-rpms",
+                    "arch": "x86_64",
+                    "channel": "e6s",
                     "repo_type": "rpm",
                     "distro": "rhel"
                 },
@@ -4094,6 +4462,14 @@
                 },
                 {
                     "major_version": "8",
+                    "repoid": "rhel-8-for-aarch64-highavailability-e6s-rpms",
+                    "arch": "aarch64",
+                    "channel": "e6s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "8",
                     "repoid": "rhel-8-for-aarch64-highavailability-eus-rpms",
                     "arch": "aarch64",
                     "channel": "eus",
@@ -4126,6 +4502,14 @@
                 },
                 {
                     "major_version": "8",
+                    "repoid": "rhel-8-for-ppc64le-highavailability-e6s-rpms",
+                    "arch": "ppc64le",
+                    "channel": "e6s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "8",
                     "repoid": "rhel-8-for-ppc64le-highavailability-eus-rpms",
                     "arch": "ppc64le",
                     "channel": "eus",
@@ -4145,6 +4529,14 @@
                     "repoid": "rhel-8-for-s390x-highavailability-beta-rpms",
                     "arch": "s390x",
                     "channel": "beta",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "8",
+                    "repoid": "rhel-8-for-s390x-highavailability-e6s-rpms",
+                    "arch": "s390x",
+                    "channel": "e6s",
                     "repo_type": "rpm",
                     "distro": "rhel"
                 },
@@ -4203,6 +4595,14 @@
                     "repoid": "rhel-8-for-x86_64-highavailability-e4s-rpms",
                     "arch": "x86_64",
                     "channel": "e4s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "8",
+                    "repoid": "rhel-8-for-x86_64-highavailability-e6s-rpms",
+                    "arch": "x86_64",
+                    "channel": "e6s",
                     "repo_type": "rpm",
                     "distro": "rhel"
                 },
@@ -4887,6 +5287,14 @@
                 },
                 {
                     "major_version": "9",
+                    "repoid": "rhel-9-for-aarch64-baseos-e6s-rpms",
+                    "arch": "aarch64",
+                    "channel": "e6s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "9",
                     "repoid": "rhel-9-for-aarch64-baseos-eus-rpms",
                     "arch": "aarch64",
                     "channel": "eus",
@@ -4919,6 +5327,14 @@
                 },
                 {
                     "major_version": "9",
+                    "repoid": "rhel-9-for-ppc64le-baseos-e6s-rpms",
+                    "arch": "ppc64le",
+                    "channel": "e6s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "9",
                     "repoid": "rhel-9-for-ppc64le-baseos-eus-rpms",
                     "arch": "ppc64le",
                     "channel": "eus",
@@ -4946,6 +5362,14 @@
                     "repoid": "rhel-9-for-s390x-baseos-e4s-rpms",
                     "arch": "s390x",
                     "channel": "e4s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "9",
+                    "repoid": "rhel-9-for-s390x-baseos-e6s-rpms",
+                    "arch": "s390x",
+                    "channel": "e6s",
                     "repo_type": "rpm",
                     "distro": "rhel"
                 },
@@ -5004,6 +5428,14 @@
                     "repoid": "rhel-9-for-x86_64-baseos-e4s-rpms",
                     "arch": "x86_64",
                     "channel": "e4s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "9",
+                    "repoid": "rhel-9-for-x86_64-baseos-e6s-rpms",
+                    "arch": "x86_64",
+                    "channel": "e6s",
                     "repo_type": "rpm",
                     "distro": "rhel"
                 },
@@ -5248,6 +5680,14 @@
                 },
                 {
                     "major_version": "9",
+                    "repoid": "rhel-9-for-aarch64-appstream-e6s-rpms",
+                    "arch": "aarch64",
+                    "channel": "e6s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "9",
                     "repoid": "rhel-9-for-aarch64-appstream-eus-rpms",
                     "arch": "aarch64",
                     "channel": "eus",
@@ -5280,6 +5720,14 @@
                 },
                 {
                     "major_version": "9",
+                    "repoid": "rhel-9-for-ppc64le-appstream-e6s-rpms",
+                    "arch": "ppc64le",
+                    "channel": "e6s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "9",
                     "repoid": "rhel-9-for-ppc64le-appstream-eus-rpms",
                     "arch": "ppc64le",
                     "channel": "eus",
@@ -5307,6 +5755,14 @@
                     "repoid": "rhel-9-for-s390x-appstream-e4s-rpms",
                     "arch": "s390x",
                     "channel": "e4s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "9",
+                    "repoid": "rhel-9-for-s390x-appstream-e6s-rpms",
+                    "arch": "s390x",
+                    "channel": "e6s",
                     "repo_type": "rpm",
                     "distro": "rhel"
                 },
@@ -5365,6 +5821,14 @@
                     "repoid": "rhel-9-for-x86_64-appstream-e4s-rpms",
                     "arch": "x86_64",
                     "channel": "e4s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "9",
+                    "repoid": "rhel-9-for-x86_64-appstream-e6s-rpms",
+                    "arch": "x86_64",
+                    "channel": "e6s",
                     "repo_type": "rpm",
                     "distro": "rhel"
                 },
@@ -5477,6 +5941,14 @@
                 },
                 {
                     "major_version": "9",
+                    "repoid": "codeready-builder-for-rhel-9-aarch64-e6s-rpms",
+                    "arch": "aarch64",
+                    "channel": "e6s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "9",
                     "repoid": "codeready-builder-for-rhel-9-aarch64-eus-rpms",
                     "arch": "aarch64",
                     "channel": "eus",
@@ -5488,6 +5960,14 @@
                     "repoid": "codeready-builder-for-rhel-9-aarch64-rpms",
                     "arch": "aarch64",
                     "channel": "ga",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "9",
+                    "repoid": "codeready-builder-for-rhel-9-ppc64le-e6s-rpms",
+                    "arch": "ppc64le",
+                    "channel": "e6s",
                     "repo_type": "rpm",
                     "distro": "rhel"
                 },
@@ -5527,6 +6007,14 @@
                 },
                 {
                     "major_version": "9",
+                    "repoid": "codeready-builder-for-rhel-9-s390x-e6s-rpms",
+                    "arch": "s390x",
+                    "channel": "e6s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "9",
                     "repoid": "codeready-builder-for-rhel-9-s390x-eus-rpms",
                     "arch": "s390x",
                     "channel": "eus",
@@ -5538,6 +6026,14 @@
                     "repoid": "codeready-builder-for-rhel-9-s390x-rpms",
                     "arch": "s390x",
                     "channel": "ga",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "9",
+                    "repoid": "codeready-builder-for-rhel-9-x86_64-e6s-rpms",
+                    "arch": "x86_64",
+                    "channel": "e6s",
                     "repo_type": "rpm",
                     "distro": "rhel"
                 },
@@ -5874,6 +6370,14 @@
                 },
                 {
                     "major_version": "9",
+                    "repoid": "rhel-9-for-aarch64-rt-e6s-rpms",
+                    "arch": "aarch64",
+                    "channel": "e6s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "9",
                     "repoid": "rhel-9-for-aarch64-rt-eus-rpms",
                     "arch": "aarch64",
                     "channel": "eus",
@@ -5898,6 +6402,14 @@
                 },
                 {
                     "major_version": "9",
+                    "repoid": "rhel-9-for-ppc64le-rt-e6s-rpms",
+                    "arch": "ppc64le",
+                    "channel": "e6s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "9",
                     "repoid": "rhel-9-for-ppc64le-rt-rpms",
                     "arch": "ppc64le",
                     "channel": "ga",
@@ -5909,6 +6421,14 @@
                     "repoid": "rhel-9-for-s390x-rt-beta-rpms",
                     "arch": "s390x",
                     "channel": "beta",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "9",
+                    "repoid": "rhel-9-for-s390x-rt-e6s-rpms",
+                    "arch": "s390x",
+                    "channel": "e6s",
                     "repo_type": "rpm",
                     "distro": "rhel"
                 },
@@ -5933,6 +6453,14 @@
                     "repoid": "rhel-9-for-x86_64-rt-e4s-rpms",
                     "arch": "x86_64",
                     "channel": "e4s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "9",
+                    "repoid": "rhel-9-for-x86_64-rt-e6s-rpms",
+                    "arch": "x86_64",
+                    "channel": "e6s",
                     "repo_type": "rpm",
                     "distro": "rhel"
                 },
@@ -6023,6 +6551,14 @@
                 },
                 {
                     "major_version": "9",
+                    "repoid": "rhel-9-for-aarch64-nfv-e6s-rpms",
+                    "arch": "aarch64",
+                    "channel": "e6s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "9",
                     "repoid": "rhel-9-for-aarch64-nfv-eus-rpms",
                     "arch": "aarch64",
                     "channel": "eus",
@@ -6047,6 +6583,14 @@
                 },
                 {
                     "major_version": "9",
+                    "repoid": "rhel-9-for-ppc64le-nfv-e6s-rpms",
+                    "arch": "ppc64le",
+                    "channel": "e6s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "9",
                     "repoid": "rhel-9-for-ppc64le-nfv-rpms",
                     "arch": "ppc64le",
                     "channel": "ga",
@@ -6058,6 +6602,14 @@
                     "repoid": "rhel-9-for-s390x-nfv-beta-rpms",
                     "arch": "s390x",
                     "channel": "beta",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "9",
+                    "repoid": "rhel-9-for-s390x-nfv-e6s-rpms",
+                    "arch": "s390x",
+                    "channel": "e6s",
                     "repo_type": "rpm",
                     "distro": "rhel"
                 },
@@ -6082,6 +6634,14 @@
                     "repoid": "rhel-9-for-x86_64-nfv-e4s-rpms",
                     "arch": "x86_64",
                     "channel": "e4s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "9",
+                    "repoid": "rhel-9-for-x86_64-nfv-e6s-rpms",
+                    "arch": "x86_64",
+                    "channel": "e6s",
                     "repo_type": "rpm",
                     "distro": "rhel"
                 },
@@ -6116,6 +6676,14 @@
                 },
                 {
                     "major_version": "9",
+                    "repoid": "rhel-9-for-aarch64-sap-netweaver-e6s-rpms",
+                    "arch": "aarch64",
+                    "channel": "e6s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "9",
                     "repoid": "rhel-9-for-aarch64-sap-netweaver-rpms",
                     "arch": "aarch64",
                     "channel": "ga",
@@ -6135,6 +6703,14 @@
                     "repoid": "rhel-9-for-ppc64le-sap-netweaver-e4s-rpms",
                     "arch": "ppc64le",
                     "channel": "e4s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "9",
+                    "repoid": "rhel-9-for-ppc64le-sap-netweaver-e6s-rpms",
+                    "arch": "ppc64le",
+                    "channel": "e6s",
                     "repo_type": "rpm",
                     "distro": "rhel"
                 },
@@ -6167,6 +6743,14 @@
                     "repoid": "rhel-9-for-s390x-sap-netweaver-e4s-rpms",
                     "arch": "s390x",
                     "channel": "e4s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "9",
+                    "repoid": "rhel-9-for-s390x-sap-netweaver-e6s-rpms",
+                    "arch": "s390x",
+                    "channel": "e6s",
                     "repo_type": "rpm",
                     "distro": "rhel"
                 },
@@ -6222,6 +6806,14 @@
                 },
                 {
                     "major_version": "9",
+                    "repoid": "rhel-9-for-x86_64-sap-netweaver-e6s-rpms",
+                    "arch": "x86_64",
+                    "channel": "e6s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "9",
                     "repoid": "rhel-9-for-x86_64-sap-netweaver-eus-rhui-rpms",
                     "arch": "x86_64",
                     "channel": "eus",
@@ -6261,6 +6853,14 @@
             "entries": [
                 {
                     "major_version": "9",
+                    "repoid": "rhel-9-for-aarch64-sap-solutions-e6s-rpms",
+                    "arch": "aarch64",
+                    "channel": "e6s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "9",
                     "repoid": "rhel-9-for-aarch64-sap-solutions-rpms",
                     "arch": "aarch64",
                     "channel": "ga",
@@ -6277,9 +6877,25 @@
                 },
                 {
                     "major_version": "9",
+                    "repoid": "rhel-9-for-ppc64le-sap-solutions-e6s-rpms",
+                    "arch": "ppc64le",
+                    "channel": "e6s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "9",
                     "repoid": "rhel-9-for-ppc64le-sap-solutions-rpms",
                     "arch": "ppc64le",
                     "channel": "ga",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "9",
+                    "repoid": "rhel-9-for-s390x-sap-solutions-e6s-rpms",
+                    "arch": "s390x",
+                    "channel": "e6s",
                     "repo_type": "rpm",
                     "distro": "rhel"
                 },
@@ -6314,6 +6930,14 @@
                     "repoid": "rhel-9-for-x86_64-sap-solutions-e4s-rpms",
                     "arch": "x86_64",
                     "channel": "e4s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "9",
+                    "repoid": "rhel-9-for-x86_64-sap-solutions-e6s-rpms",
+                    "arch": "x86_64",
+                    "channel": "e6s",
                     "repo_type": "rpm",
                     "distro": "rhel"
                 },
@@ -6453,6 +7077,14 @@
                 },
                 {
                     "major_version": "9",
+                    "repoid": "rhel-9-for-aarch64-highavailability-e6s-rpms",
+                    "arch": "aarch64",
+                    "channel": "e6s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "9",
                     "repoid": "rhel-9-for-aarch64-highavailability-eus-rpms",
                     "arch": "aarch64",
                     "channel": "eus",
@@ -6485,6 +7117,14 @@
                 },
                 {
                     "major_version": "9",
+                    "repoid": "rhel-9-for-ppc64le-highavailability-e6s-rpms",
+                    "arch": "ppc64le",
+                    "channel": "e6s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "9",
                     "repoid": "rhel-9-for-ppc64le-highavailability-eus-rpms",
                     "arch": "ppc64le",
                     "channel": "eus",
@@ -6512,6 +7152,14 @@
                     "repoid": "rhel-9-for-s390x-highavailability-e4s-rpms",
                     "arch": "s390x",
                     "channel": "e4s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "9",
+                    "repoid": "rhel-9-for-s390x-highavailability-e6s-rpms",
+                    "arch": "s390x",
+                    "channel": "e6s",
                     "repo_type": "rpm",
                     "distro": "rhel"
                 },
@@ -6570,6 +7218,14 @@
                     "repoid": "rhel-9-for-x86_64-highavailability-e4s-rpms",
                     "arch": "x86_64",
                     "channel": "e4s",
+                    "repo_type": "rpm",
+                    "distro": "rhel"
+                },
+                {
+                    "major_version": "9",
+                    "repoid": "rhel-9-for-x86_64-highavailability-e6s-rpms",
+                    "arch": "x86_64",
+                    "channel": "e6s",
                     "repo_type": "rpm",
                     "distro": "rhel"
                 },
