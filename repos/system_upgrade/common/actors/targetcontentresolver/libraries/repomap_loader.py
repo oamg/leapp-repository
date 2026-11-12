@@ -15,7 +15,7 @@ REPOMAP_FILE = 'repomap.json'
 
 
 class RepoMapData:
-    VERSION_FORMAT = '2.0.0'
+    VERSION_FORMAT = '2.1.0'
 
     def __init__(self):
         self.repositories = []
