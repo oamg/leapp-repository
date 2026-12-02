@@ -6,6 +6,7 @@ from collections import namedtuple
 
 import pytest
 
+from leapp.exceptions import StopActorExecutionError
 from leapp.libraries.actor import prepareliveimage as modify_userspace_for_livemode_lib
 from leapp.libraries.common import mounting
 from leapp.libraries.common.testutils import CurrentActorMocked, produce_mocked
@@ -45,6 +46,8 @@ def test_modifications_require_livemode_enabled(monkeypatch, livemode_config, sh
         'create_fstab_mounting_current_root_elsewhere',
         'create_symlink_from_sysroot_to_source_root_mountpoint',
         'make_root_account_passwordless',
+        'read_root_password_hash',
+        'set_root_password_hash',
         'create_etc_issue',
         'enable_dbus',
         'setup_network',
@@ -302,6 +305,116 @@ def test_setup_sshd(monkeypatch):
     assert not error, error
 
 
+def test_read_root_password_hash(tmp_path):
+    """ Test whether the password hash is read from the file and trimmed of surrounding whitespace. """
+    hash_file = tmp_path / 'pwd-hash'
+    hash_file.write_text('\n\t $6$rounds=1000$salt$hash \n')
+
+    pwd_hash = modify_userspace_for_livemode_lib.read_root_password_hash(str(hash_file))
+
+    assert pwd_hash == '$6$rounds=1000$salt$hash'
+
+
+@pytest.mark.parametrize('content', ('', '  \n\t ', '$6$salt$ha:sh', '$6$salt$hash\nanother-line'))
+def test_read_root_password_hash_invalid_content(tmp_path, content):
+    """ Test that a hash file without a single valid hash stops the upgrade. """
+    hash_file = tmp_path / 'pwd-hash'
+    hash_file.write_text(content)
+
+    with pytest.raises(StopActorExecutionError):
+        modify_userspace_for_livemode_lib.read_root_password_hash(str(hash_file))
+
+
+def test_read_root_password_hash_missing_file(tmp_path):
+    """ Test that a missing hash file stops the upgrade. """
+    with pytest.raises(StopActorExecutionError):
+        modify_userspace_for_livemode_lib.read_root_password_hash(str(tmp_path / 'nonexistent'))
+
+
+def test_set_root_password_hash(monkeypatch):
+    """
+    Test whether the root password hash is set correctly in the upgrade image's /etc/shadow.
+
+    Setting the root password hash consists of:
+    1) opening the image's /etc/shadow for reading and for writing
+    2) replacing the password field of the root entry with the given hash
+    3) keeping all other entries and fields untouched
+    """
+    mocked_actor = CurrentActorMocked()
+    monkeypatch.setattr(api, 'current_actor', mocked_actor)
+    monkeypatch.setattr(os.path, 'exists', lambda path: True)
+
+    shadow_lines = [
+        'root:!!:19000:0:99999:7:::\n',
+        'bin:*:19000:0:99999:7:::\n',
+    ]
+    written_contents = []
+
+    class ReadFileHandleMock:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def readlines(self):  # pylint: disable=no-self-use
+            return shadow_lines
+
+    class WriteFileHandleMock:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def write(self, content):  # pylint: disable=no-self-use
+            written_contents.append(content)
+
+    class NspawnActionsReadableMock:
+        def full_path(self, guest_path):  # pylint: disable=no-self-use
+            return os.path.join('/USERSPACE', guest_path.lstrip('/'))
+
+        def open(self, guest_path, mode='r'):  # pylint: disable=no-self-use
+            assert guest_path == '/etc/shadow'
+            return ReadFileHandleMock() if 'r' in mode else WriteFileHandleMock()
+
+    pwd_hash = '$6$rounds=1000$salt$hash'
+    context_mock = NspawnActionsReadableMock()
+
+    modify_userspace_for_livemode_lib.set_root_password_hash(context_mock, pwd_hash)
+
+    expected_shadow_contents = (
+        'root:{pwd_hash}:19000:0:99999:7:::\n'
+        'bin:*:19000:0:99999:7:::\n'
+    ).format(pwd_hash=pwd_hash)
+    assert written_contents == [expected_shadow_contents]
+
+
+@pytest.mark.parametrize('shadow_content', (None, 'bin:*:19000:0:99999:7:::\n'))
+def test_set_root_password_hash_errors(tmp_path, shadow_content):
+    """
+    Test that the upgrade is stopped when the image has no /etc/shadow or there
+    is no root entry in it, and that /etc/shadow is left untouched.
+    """
+    class NspawnActionsDirMock:
+        def full_path(self, guest_path):  # pylint: disable=no-self-use
+            return os.path.join(str(tmp_path), guest_path.lstrip('/'))
+
+        def open(self, guest_path, mode='r'):
+            return open(self.full_path(guest_path), mode)
+
+    shadow_path = tmp_path / 'etc' / 'shadow'
+    if shadow_content is not None:
+        shadow_path.parent.mkdir()
+        shadow_path.write_text(shadow_content)
+
+    with pytest.raises(StopActorExecutionError):
+        modify_userspace_for_livemode_lib.set_root_password_hash(NspawnActionsDirMock(), '$6$salt$hash')
+
+    if shadow_content is not None:
+        assert shadow_path.read_text() == shadow_content
+
+
 def test_create_alternative_fstab(monkeypatch):
     """
     Check whether alternative fstab is created soundly.
@@ -435,6 +548,7 @@ def test_setup_network(monkeypatch):
     (
         _LiveModeConfig(is_enabled=True, setup_passwordless_root=True),
         _LiveModeConfig(is_enabled=True, setup_opensshd_with_auth_keys='auth-keys-path'),
+        _LiveModeConfig(is_enabled=True, root_password_hash_file='/hash-file'),
         _LiveModeConfig(is_enabled=True, setup_network_manager=True),
         _LiveModeConfig(is_enabled=True),
     )
@@ -457,6 +571,8 @@ def test_individual_modifications_are_performed_only_when_configured(monkeypatch
     optional_modifications = {
         'setup_network',
         'make_root_account_passwordless',
+        'read_root_password_hash',
+        'set_root_password_hash',
         'setup_sshd',
     }
 
@@ -472,6 +588,9 @@ def test_individual_modifications_are_performed_only_when_configured(monkeypatch
     expected_modifications = set()
     if livemode_config.setup_opensshd_with_auth_keys:
         expected_modifications.add('setup_sshd')
+    if livemode_config.root_password_hash_file:
+        expected_modifications.add('read_root_password_hash')
+        expected_modifications.add('set_root_password_hash')
     if livemode_config.setup_passwordless_root:
         expected_modifications.add('make_root_account_passwordless')
     if livemode_config.setup_network_manager:
