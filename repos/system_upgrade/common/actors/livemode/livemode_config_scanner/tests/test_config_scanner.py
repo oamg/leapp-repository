@@ -92,6 +92,7 @@ def test_config_scanning(monkeypatch):
             'dracut_network': '',
             'url_to_load_squashfs_image_from': '',
             'setup_opensshd_using_auth_keys': '/root/.ssh/authorized_keys',
+            'root_password_hash_file': '/root/pwd-hash',
             'capture_strace_info_into': ''
         }
     }
@@ -110,4 +111,5 @@ def test_config_scanning(monkeypatch):
     assert produced_message.additional_packages == ['petri-nets']
     assert produced_message.squashfs_fullpath == '/var/lib/leapp/live-upgrade2.img'
     assert produced_message.setup_opensshd_with_auth_keys == '/root/.ssh/authorized_keys'
+    assert produced_message.root_password_hash_file == '/root/pwd-hash'
     assert produced_message.setup_network_manager

@@ -45,6 +45,7 @@ def scan_config_and_emit_message():
         'autostart_upgrade_after_reboot': livemode_config_lib.AutostartUpgradeAfterReboot,
         'setup_opensshd_with_auth_keys': livemode_config_lib.SetupOpenSSHDUsingAuthKeys,
         'setup_passwordless_root': livemode_config_lib.SetupPasswordlessRoot,
+        'root_password_hash_file': livemode_config_lib.RootPasswordHashFile,
         'capture_upgrade_strace_into': livemode_config_lib.CaptureSTraceInfoInto
     }
 
