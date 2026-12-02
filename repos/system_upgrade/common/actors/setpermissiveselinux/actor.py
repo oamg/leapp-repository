@@ -44,4 +44,4 @@ class SetPermissiveSelinux(Actor):
                         reporting.Groups([reporting.Groups.FAILURE]),
                         reporting.RelatedResource('file', '/etc/selinux/config')
                     ])
-                    self.log.critical('Could not set SElinux into permissive mode: %s.' % err_msg)
+                    self.log.critical('Could not set SElinux into permissive mode: %s.', err_msg)

@@ -47,4 +47,4 @@ class ScheduleSeLinuxRelabeling(Actor):
                         ),
                         reporting.Groups([reporting.Groups.FAILURE])
                     ] + related)
-                    self.log.critical('Could not schedule SElinux for relabelling: %s.' % e)
+                    self.log.critical('Could not schedule SElinux for relabelling: %s.', e)
