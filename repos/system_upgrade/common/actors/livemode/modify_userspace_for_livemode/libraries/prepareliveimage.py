@@ -345,7 +345,14 @@ def setup_sshd(context, authorized_keys):
     system_ssh_config_dir = '/etc/ssh'
     try:
         sshd_config = os.listdir(system_ssh_config_dir)
-        hostkeys = [key for key in sshd_config if key.startswith('ssh_key_')]
+
+        hostkeys = [
+            key
+            for key in sshd_config
+            if key.startswith('ssh_key_')
+            # ssh_host_<algo>_key[.pub] - e.g. ssh_host_ed25519_key.pub
+            or (key.startswith('ssh_host_') and key.endswith(('_key', '_key.pub')))
+        ]
         public = [key for key in hostkeys if key.endswith('.pub')]
         for key in hostkeys:
             key_path = os.path.join(system_ssh_config_dir, key)
