@@ -236,7 +236,8 @@ def test_setup_sshd(monkeypatch):
     Test whether the sshd is set up correctly.
 
     SSHD setup should include:
-    1) copying of any ssh_key_* and *.pub keys with correct rights, uid, gid into /etc/ssh
+    1) copying of any ssh_key_* keys and ssh_host_*_key / ssh_host_*_key.pub host keys
+       with correct rights, uid, gid into /etc/ssh
     2) copying the given config.setup_opensshd_with_auth_keys into /root/.ssh/authorized_keys with correct rights
     3) sshd is enabled
     """
@@ -258,7 +259,19 @@ def test_setup_sshd(monkeypatch):
         return [
             'ssh_key_A',
             'ssh_key_B',
-            'ssh_key_A.pub'
+            'ssh_key_A.pub',
+            # this is the usual contents of /etc/ssh on RHEL 8 and RHEL 9
+            'moduli',
+            'ssh_config',
+            'ssh_config.d',
+            'sshd_config',
+            'sshd_config.d',
+            'ssh_host_ecdsa_key',
+            'ssh_host_ecdsa_key.pub',
+            'ssh_host_ed25519_key',
+            'ssh_host_ed25519_key.pub',
+            'ssh_host_rsa_key',
+            'ssh_host_rsa_key.pub',
         ]
 
     def symlink_mock(link_target, symlink_location):
@@ -291,6 +304,24 @@ def test_setup_sshd(monkeypatch):
         Action(type_=ActionType.COPY, args=('/etc/ssh/ssh_key_A.pub', '/USERSPACE/etc/ssh')),
         Action(type_=ActionType.CHMOD, args=('/USERSPACE/etc/ssh/ssh_key_A.pub', 0o644)),
         Action(type_=ActionType.CHOWN, args=('/USERSPACE/etc/ssh/ssh_key_A.pub', 0, 0)),
+        Action(type_=ActionType.COPY, args=('/etc/ssh/ssh_host_ecdsa_key', '/USERSPACE/etc/ssh')),
+        Action(type_=ActionType.CHMOD, args=('/USERSPACE/etc/ssh/ssh_host_ecdsa_key', 0o640)),
+        Action(type_=ActionType.CHOWN, args=('/USERSPACE/etc/ssh/ssh_host_ecdsa_key', 0, 1)),
+        Action(type_=ActionType.COPY, args=('/etc/ssh/ssh_host_ecdsa_key.pub', '/USERSPACE/etc/ssh')),
+        Action(type_=ActionType.CHMOD, args=('/USERSPACE/etc/ssh/ssh_host_ecdsa_key.pub', 0o644)),
+        Action(type_=ActionType.CHOWN, args=('/USERSPACE/etc/ssh/ssh_host_ecdsa_key.pub', 0, 0)),
+        Action(type_=ActionType.COPY, args=('/etc/ssh/ssh_host_ed25519_key', '/USERSPACE/etc/ssh')),
+        Action(type_=ActionType.CHMOD, args=('/USERSPACE/etc/ssh/ssh_host_ed25519_key', 0o640)),
+        Action(type_=ActionType.CHOWN, args=('/USERSPACE/etc/ssh/ssh_host_ed25519_key', 0, 1)),
+        Action(type_=ActionType.COPY, args=('/etc/ssh/ssh_host_ed25519_key.pub', '/USERSPACE/etc/ssh')),
+        Action(type_=ActionType.CHMOD, args=('/USERSPACE/etc/ssh/ssh_host_ed25519_key.pub', 0o644)),
+        Action(type_=ActionType.CHOWN, args=('/USERSPACE/etc/ssh/ssh_host_ed25519_key.pub', 0, 0)),
+        Action(type_=ActionType.COPY, args=('/etc/ssh/ssh_host_rsa_key', '/USERSPACE/etc/ssh')),
+        Action(type_=ActionType.CHMOD, args=('/USERSPACE/etc/ssh/ssh_host_rsa_key', 0o640)),
+        Action(type_=ActionType.CHOWN, args=('/USERSPACE/etc/ssh/ssh_host_rsa_key', 0, 1)),
+        Action(type_=ActionType.COPY, args=('/etc/ssh/ssh_host_rsa_key.pub', '/USERSPACE/etc/ssh')),
+        Action(type_=ActionType.CHMOD, args=('/USERSPACE/etc/ssh/ssh_host_rsa_key.pub', 0o644)),
+        Action(type_=ActionType.CHOWN, args=('/USERSPACE/etc/ssh/ssh_host_rsa_key.pub', 0, 0)),
         Action(type_=ActionType.CHMOD, args=('/USERSPACE/root/.ssh/authorized_keys', 0o600)),
         Action(type_=ActionType.CHMOD, args=('/USERSPACE/root/.ssh', 0o700)),
         Action(type_=ActionType.SYMLINK,
@@ -300,6 +331,17 @@ def test_setup_sshd(monkeypatch):
 
     error = assert_execution_trace_subsumes_other(actual_trace, expected_trace)
     assert not error, error
+
+    # Only ssh keys are copied from /etc/ssh - other files found there
+    # (e.g. moduli, ssh_config, sshd_config) must be left out
+    copied_from_ssh_dir = [action.args[0] for action in actual_trace
+                           if action.type_ == ActionType.COPY and action.args[0].startswith('/etc/ssh/')]
+    assert set(copied_from_ssh_dir) == {
+        '/etc/ssh/ssh_key_A', '/etc/ssh/ssh_key_B', '/etc/ssh/ssh_key_A.pub',
+        '/etc/ssh/ssh_host_ecdsa_key', '/etc/ssh/ssh_host_ecdsa_key.pub',
+        '/etc/ssh/ssh_host_ed25519_key', '/etc/ssh/ssh_host_ed25519_key.pub',
+        '/etc/ssh/ssh_host_rsa_key', '/etc/ssh/ssh_host_rsa_key.pub'
+    }
 
 
 def test_create_alternative_fstab(monkeypatch):
