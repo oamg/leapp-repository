@@ -1,3 +1,5 @@
+import builtins
+import io
 import os
 import shutil
 from collections import namedtuple
@@ -7,8 +9,8 @@ import pytest
 from leapp.exceptions import StopActorExecutionError
 from leapp.libraries.actor import addupgradebootentry
 from leapp.libraries.common.config.architecture import ARCH_S390X, ARCH_X86_64
-from leapp.libraries.common.testutils import CurrentActorMocked, produce_mocked
-from leapp.libraries.stdlib import api
+from leapp.libraries.common.testutils import CurrentActorMocked, logger_mocked, produce_mocked
+from leapp.libraries.stdlib import api, CalledProcessError
 from leapp.models import (
     ArmWorkaroundEFIBootloaderInfo,
     BootContent,
@@ -18,6 +20,8 @@ from leapp.models import (
     LateTargetKernelCmdlineArgTasks,
     LiveModeArtifacts,
     LiveModeConfig,
+    LsblkEntry,
+    StorageInfo,
     TargetKernelCmdlineArgTasks,
     UpgradeKernelCmdlineArgTasks
 )
@@ -242,7 +246,8 @@ def test_construct_cmdline_for_livemode(monkeypatch, livemode_config):
     messages = [livemode_config, artifacts]
     monkeypatch.setattr(api, 'current_actor', CurrentActorMocked(msgs=messages))
 
-    monkeypatch.setattr(addupgradebootentry, '_get_device_uuid', lambda *args: 'MY_UUID')
+    monkeypatch.setattr(addupgradebootentry, '_get_root_arg_value',
+                        lambda *args: '/dev/disk/by-id/dm-uuid-part2-mpath-MY_WWID')
 
     args = addupgradebootentry.construct_cmdline_args_for_livemode()
 
@@ -251,7 +256,7 @@ def test_construct_cmdline_for_livemode(monkeypatch, livemode_config):
     if livemode_config.url_to_load_squashfs_from:
         assert args['root'] == 'live:my-url'
     else:
-        assert args['root'] == 'live:UUID=MY_UUID'
+        assert args['root'] == 'live:/dev/disk/by-id/dm-uuid-part2-mpath-MY_WWID'
         assert args['rd.live.dir'] == '/dir'
         assert args['rd.live.squashimg'] == 'squashfs.img'
 
@@ -300,44 +305,155 @@ def test_split_path_on_mount_point(monkeypatch, path, mount_point, suffix):
     assert ret_suffix == suffix
 
 
-def test_get_device_uuid(monkeypatch):
+def _lsblk_entry(name='', tp='', mountpoint='', uuid='', parent_name=''):
+    return LsblkEntry(name=name, kname=name, maj_min='', rm='', size='', bsize=0, ro='', tp=tp,
+                      mountpoint=mountpoint, parent_name=parent_name, parent_path='', uuid=uuid)
+
+
+def _scsi_id_mock(wwid, calls=None):
+    def _run(args, split=False):
+        if calls is not None:
+            calls.append(args)
+        return {'stdout': '{}\n'.format(wwid)}
+
+    return _run
+
+
+def _partition_sysfs_mock(partition_map):
     """
-    The file in question is /var/lib/file
-    Underlying partition /var is a device /dev/sda1 (dev_id=10) linked to from /dev/disk/by-uuid/MY_UUID1
+    Return a fake ``open`` that serves ``/sys/class/block/<dev>/partition``.
+
+    :param partition_map: Mapping ``{device_name: partition_number_or_None}``. A value of
+        ``None`` means the file does not exist (whole-disk device).
     """
-    StatResult = namedtuple('StatResult', ('st_dev', 'st_rdev'))
+    orig_open = builtins.open
 
-    def stat_mock(path):
-        known_paths_table = {
-            '/var': StatResult(st_dev=1, st_rdev=None),
-            '/dev/sda1': StatResult(st_dev=0, st_rdev=1),
-            '/dev/sda2': StatResult(st_dev=0, st_rdev=2),
-            '/dev/vda0': StatResult(st_dev=0, st_rdev=3),
-        }
-        return known_paths_table[path]
+    def _fake_open(path, *args, **kwargs):
+        if str(path).startswith('/sys/class/block/') and str(path).endswith('/partition'):
+            # path is /sys/class/block/<dev>/partition
+            dev = str(path).split('/')[4]
+            if dev in partition_map:
+                content = partition_map[dev]
+                if content is None:
+                    raise IOError('No such file or directory: {}'.format(path))
+                # content is e.g. '2'; return it as the kernel does (with newline)
+                return io.StringIO('{}\n'.format(content))
+            raise IOError('No such file or directory: {}'.format(path))
+        return orig_open(path, *args, **kwargs)
 
-    monkeypatch.setattr(addupgradebootentry, 'local_os_stat', stat_mock)
+    return _fake_open
 
-    def listdir_mock(path):
-        assert path == '/dev/disk/by-uuid'
-        return ['MY_UUID0', 'MY_UUID1', 'MY_UUID2']
 
-    monkeypatch.setattr(os, 'listdir', listdir_mock)
+@pytest.mark.parametrize(
+    ('name', 'sysfs_content', 'expected_partition_number'),
+    [
+        ('sda2', '2', '2'),
+        ('nvme0n1p2', '2', '2'),
+        ('mmcblk0p2', '2', '2'),
+        ('sda', None, None),
+    ]
+)
+def test_get_partition_number(monkeypatch, name, sysfs_content, expected_partition_number):
+    partition_map = {name: sysfs_content}
+    monkeypatch.setattr(builtins, 'open', _partition_sysfs_mock(partition_map))
 
-    def readlink_mock(path):
-        known_links = {
-            '/dev/disk/by-uuid/MY_UUID0': '/dev/vda0',
-            '/dev/disk/by-uuid/MY_UUID1': '../../sda1',
-            '/dev/disk/by-uuid/MY_UUID2': '../../sda2',
-        }
-        return known_links[path]
+    assert addupgradebootentry._get_partition_number(name) == expected_partition_number
 
-    monkeypatch.setattr(os, 'readlink', readlink_mock)
 
-    mount_point = '/var'
-    uuid = addupgradebootentry._get_device_uuid(mount_point)
+def test_get_partition_number_missing_file(monkeypatch):
+    # Whole-disk devices have no /sys/class/block/<dev>/partition file
+    monkeypatch.setattr(builtins, 'open', _partition_sysfs_mock({}))
 
-    assert uuid == 'MY_UUID1'
+    assert addupgradebootentry._get_partition_number('sda') is None
+
+
+@pytest.mark.parametrize(
+    ('disk_name', 'other_disk_name', 'partition_name', 'other_partition_name'),
+    [
+        ('sda', 'sdb', 'sda2', 'sdb2'),
+        ('nvme0n1', 'nvme1n1', 'nvme0n1p2', 'nvme1n1p2'),
+    ]
+)
+def test_get_root_arg_value_device_on_multiple_paths(monkeypatch, disk_name, other_disk_name,
+                                                     partition_name, other_partition_name):
+    """
+    The partition mounted at /var is exposed through two paths with the same UUID.
+    The disk is assembled into a multipath device during the upgrade boot, so the
+    root= argument points to the multipath partition device.
+    """
+    lsblk = [
+        _lsblk_entry(name=disk_name, tp='disk'),
+        _lsblk_entry(name=partition_name, tp='part', mountpoint='/var', uuid='SHARED_UUID',
+                     parent_name=disk_name),
+        _lsblk_entry(name=other_disk_name, tp='disk'),
+        _lsblk_entry(name=other_partition_name, tp='part', mountpoint='', uuid='SHARED_UUID',
+                     parent_name=other_disk_name),
+    ]
+    monkeypatch.setattr(api, 'current_actor', CurrentActorMocked(msgs=[StorageInfo(lsblk=lsblk)]))
+    monkeypatch.setattr(builtins, 'open', _partition_sysfs_mock({partition_name: '2'}))
+    calls = []
+    monkeypatch.setattr(addupgradebootentry, 'run', _scsi_id_mock('3600WWID', calls))
+
+    assert addupgradebootentry._get_root_arg_value('/var') == \
+        '/dev/disk/by-id/dm-uuid-part2-mpath-3600WWID'
+    assert calls == [['/usr/lib/udev/scsi_id', '-g', '-u', '-d', '/dev/{}'.format(disk_name)]]
+
+
+def test_get_root_arg_value_device_on_single_path(monkeypatch):
+    """ The device is not reachable through multiple paths, so the UUID is used. """
+    lsblk = [
+        _lsblk_entry(name='sda', tp='disk'),
+        _lsblk_entry(name='sda1', tp='part', mountpoint='/boot', uuid='BOOT_UUID', parent_name='sda'),
+        _lsblk_entry(name='sda2', tp='part', mountpoint='/var', uuid='MY_UUID1', parent_name='sda'),
+    ]
+    monkeypatch.setattr(api, 'current_actor', CurrentActorMocked(msgs=[StorageInfo(lsblk=lsblk)]))
+
+    def _run(*args, **kwargs):
+        raise AssertionError('scsi_id should not be called for single-path devices')
+
+    monkeypatch.setattr(addupgradebootentry, 'run', _run)
+
+    assert addupgradebootentry._get_root_arg_value('/var') == 'UUID=MY_UUID1'
+
+
+def test_get_root_arg_value_multiple_paths_not_a_partition(monkeypatch):
+    """ A whole-disk device has no partition number, fall back to its UUID. """
+    lsblk = [
+        _lsblk_entry(name='sda', tp='disk', mountpoint='/var', uuid='SHARED_UUID'),
+        _lsblk_entry(name='sdb', tp='disk', mountpoint='', uuid='SHARED_UUID'),
+    ]
+    monkeypatch.setattr(api, 'current_actor', CurrentActorMocked(msgs=[StorageInfo(lsblk=lsblk)]))
+    monkeypatch.setattr(builtins, 'open', _partition_sysfs_mock({'sda': None}))
+    monkeypatch.setattr(addupgradebootentry, 'run', _scsi_id_mock('3600WWID'))
+
+    assert addupgradebootentry._get_root_arg_value('/var') == 'UUID=SHARED_UUID'
+
+
+def test_get_root_arg_value_scsi_id_failure(monkeypatch):
+    """ When the disk WWID cannot be obtained, fall back to the UUID. """
+    lsblk = [
+        _lsblk_entry(name='sda', tp='disk'),
+        _lsblk_entry(name='sda2', tp='part', mountpoint='/var', uuid='SHARED_UUID', parent_name='sda'),
+        _lsblk_entry(name='sdb', tp='disk'),
+        _lsblk_entry(name='sdb2', tp='part', mountpoint='', uuid='SHARED_UUID', parent_name='sdb'),
+    ]
+    monkeypatch.setattr(api, 'current_actor', CurrentActorMocked(msgs=[StorageInfo(lsblk=lsblk)]))
+    monkeypatch.setattr(builtins, 'open', _partition_sysfs_mock({'sda2': '2'}))
+    monkeypatch.setattr(api, 'current_logger', logger_mocked())
+
+    def _run(*args, **kwargs):
+        raise CalledProcessError('scsi_id failed', ['/usr/lib/udev/scsi_id'], 'result')
+
+    monkeypatch.setattr(addupgradebootentry, 'run', _run)
+
+    assert addupgradebootentry._get_root_arg_value('/var') == 'UUID=SHARED_UUID'
+
+
+def test_get_root_arg_value_no_storage_info(monkeypatch):
+    monkeypatch.setattr(api, 'current_actor', CurrentActorMocked(msgs=[]))
+
+    with pytest.raises(StopActorExecutionError, match='Did not receive any StorageInfo message'):
+        addupgradebootentry._get_root_arg_value('/var')
 
 
 @pytest.mark.parametrize('has_separate_boot', (True, False))

@@ -16,7 +16,9 @@ from leapp.models import (
     KernelInfo,
     LiveModeConfig,
     LVMConfig,
+    MultipathInfo,
     RAIDInfo,
+    StorageInfo,
     TargetOSInstallationImage,
     TargetUserSpaceInfo,
     TargetUserSpaceUpgradeTasks,
@@ -248,6 +250,134 @@ def prepare_userspace_for_initram(context):
     # will not be overwritten during the dnf transaction
     _install_initram_deps(packages)
     _copy_files(context, files)
+
+
+def _resolve_parent_disk(entry, entries_by_name):
+    """
+    Walk up the block device hierarchy to find the disk a given device belongs to.
+
+    :param entry: The LsblkEntry whose backing disk should be determined.
+    :param entries_by_name: Mapping of device name -> LsblkEntry for all block devices.
+    :returns: The disk's device path (e.g. ``/dev/sda``), or None if no disk is found.
+    """
+    current = entry
+    visited = set()
+    while current and current.name not in visited:
+        visited.add(current.name)
+        if current.tp == 'disk':
+            return '/dev/{name}'.format(name=current.name)
+        current = entries_by_name.get(current.parent_name)
+    return None
+
+
+def get_disks_with_multiple_paths(lsblk_entries):
+    """
+    Identify physical disks that are reachable through multiple paths.
+
+    When a disk is reachable via multiple paths without multipath being set up,
+    the same filesystem UUID appears on block devices belonging to different
+    disks (e.g. /dev/sda1 and /dev/sdb1 share a UUID because /dev/sda and
+    /dev/sdb are two paths to the same LUN). Such disks have to be assembled
+    into a temporary multipath device during the upgrade, otherwise mounting
+    the storage fails due to multiple block devices exposing the same UUID.
+
+    :param lsblk_entries: Block devices as reported by lsblk (StorageInfo.lsblk).
+    :returns: Sorted list of disk device paths that are reachable via multiple paths.
+    """
+    entries_by_name = {entry.name: entry for entry in lsblk_entries}
+
+    uuid_to_entries = {}
+    for entry in lsblk_entries:
+        if not entry.uuid:
+            continue
+        uuid_to_entries.setdefault(entry.uuid, []).append(entry)
+
+    disks_with_multiple_paths = set()
+    for entries_sharing_uuid in uuid_to_entries.values():
+        if len(entries_sharing_uuid) < 2:
+            continue
+        for entry in entries_sharing_uuid:
+            disk = _resolve_parent_disk(entry, entries_by_name)
+            if disk:
+                disks_with_multiple_paths.add(disk)
+
+    return sorted(disks_with_multiple_paths)
+
+
+def is_multipath_used_on_source_system():
+    """
+    Determine whether multipath is already set up on the source system.
+
+    Detected based on the MultipathInfo message produced by the multipath
+    config reader actors. Multipath is considered to be in use only if the
+    message is present and reports multipath as configured.
+
+    :returns: True if multipath is configured on the source system, False otherwise.
+    """
+    for multipath_info in api.consume(MultipathInfo):
+        if multipath_info.is_configured:
+            return True
+    return False
+
+
+def setup_multipath_for_disks_with_multiple_paths(context):
+    """
+    Assemble a temporary multipath device for disks reachable through multiple paths.
+
+    Some systems do not use multipath, yet the underlying storage exposes
+    multiple paths to the same disk. This manifests as several block devices
+    sharing the same filesystem UUID, which breaks mounting the storage during
+    the upgrade (e.g. XFS refuses to mount when it sees multiple devices with
+    the same UUID).
+
+    To work around this, enable multipath (together with multipathd) and
+    explicitly add the affected disks to the multipath wwids, so a temporary
+    multipath device is assembled when booting the upgrade initramfs. The target
+    system configuration is left untouched.
+
+    This is only done when multipath is not already used on the source system.
+    If the source system already uses multipath, its configuration is handled by
+    the dedicated multipath actors and we must not interfere with it.
+    """
+    if is_multipath_used_on_source_system():
+        api.current_logger().debug(
+            'Multipath is already used on the source system, skipping the temporary'
+            ' multipath setup for disks reachable through multiple paths.'
+        )
+        return
+
+    storage_info = next(api.consume(StorageInfo), None)
+    if not storage_info:
+        api.current_logger().debug(
+            'No StorageInfo message available, skipping multipath setup for disks with multiple paths.'
+        )
+        return
+
+    disks = get_disks_with_multiple_paths(storage_info.lsblk)
+    if not disks:
+        api.current_logger().debug('No disks reachable through multiple paths detected.')
+        return
+
+    api.current_logger().info(
+        'Detected disks reachable through multiple paths (same UUID seen on multiple devices): {disks}.'
+        ' Assembling a temporary multipath device for the upgrade.'.format(disks=', '.join(disks))
+    )
+
+    try:
+        # Generate /etc/multipath.conf and enable multipathd so the dracut
+        # multipath module includes the configuration in the upgrade initramfs.
+        # Used args:
+        # -  --with_module=n : we cannot use it as it tries to do modprobe,
+        # #    but the running kernel is not the intended one (source vs upgrade)
+        # -  --find_multipaths=y : automatically find devices that have multiple
+        # #    paths to them (listing disk in the WWIDs file is another approach
+        # #    we could do, but it introduces more complexity)
+        context.call(['mpathconf', '--enable', '--with_module', 'n', '--find_multipaths', 'y'])
+    except CalledProcessError as err:
+        raise StopActorExecutionError(
+            'Failed to set up multipath for disks reachable through multiple paths.',
+            details={'details': str(err)}
+        )
 
 
 def _get_fspace(path, convert_to_mibs=False, coefficient=1):
@@ -613,6 +743,11 @@ def process():
         with mounting.mount_upgrade_iso_to_root_dir(userspace_info.path, target_iso):
             prepare_userspace_for_initram(context)
             if livemode_config and livemode_config.is_enabled:
+                # Assemble temporary multipath for disks reachable through multiple paths.
+                # Must happen after the packages (device-mapper-multipath) are installed, as
+                # we rely on the mpathconf/multipath utilities being present in the userspace.
+                setup_multipath_for_disks_with_multiple_paths(context)
+
                 boot_file_info = prepare_boot_files_for_livemode(context)
             else:
                 boot_file_info = generate_initram_disk(context)

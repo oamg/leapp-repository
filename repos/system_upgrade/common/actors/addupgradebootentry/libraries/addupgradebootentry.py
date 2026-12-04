@@ -15,6 +15,7 @@ from leapp.models import (
     LiveImagePreparationInfo,
     LiveModeArtifacts,
     LiveModeConfig,
+    StorageInfo,
     TargetKernelCmdlineArgTasks,
     UpgradeKernelCmdlineArgTasks
 )
@@ -267,11 +268,6 @@ def fix_grub_config_error(conf_file, error_type):
         write_to_file(conf_file, config + '\n')
 
 
-def local_os_stat(path):
-    """ Local wrapper around os.stat so we can safely mock it in tests. """
-    return os.stat(path)
-
-
 def _split_path_on_mount_point(path):
     """ Split a given path into a prefix where a device is mounted and suffix relative to the device root. """
     mount_point = path
@@ -287,27 +283,221 @@ def _split_path_on_mount_point(path):
     return (mount_point, relative_suffix)
 
 
-def _get_device_uuid(mount_point):
-    """
-    Find the UUID of a device mounted at a given mount point.
-    """
-    needle_dev_id = local_os_stat(mount_point).st_dev
-
-    for uuid in os.listdir('/dev/disk/by-uuid'):
-        uuid_fullpath = os.path.join('/dev/disk/by-uuid/', uuid)
-        dev_path = os.readlink(uuid_fullpath)
-
-        # The link target is likely relative to the UUID_fullpath, e.g., ../../dm-1.
-        # Joining it will '/dev/disk/by-uuid' will resolve the relative path.
-        # If dev_path is absolute it returns dev_path.
-        dev_path = os.path.join('/dev/disk/by-uuid', dev_path)
-        dev_path = os.path.abspath(dev_path)
-
-        dev_id = local_os_stat(dev_path).st_rdev
-        if dev_id == needle_dev_id:
-            return uuid
+def _find_block_device(lsblk_entries, mount_point):
+    """ Find the block device mounted at a given mount point (as reported by lsblk). """
+    for blk_dev in lsblk_entries:
+        if blk_dev.mountpoint == mount_point:
+            return blk_dev
 
     return None
+
+
+def _is_on_disk_with_multiple_paths(blk_dev, lsblk_entries):
+    """
+    Check whether the device is backed by a disk reachable through multiple paths.
+
+    Multiple paths to the same disk expose the same filesystem UUID on several
+    block devices. Such disks are assembled into a multipath device during the
+    upgrade boot (see the upgradeinitramfsgenerator actor library).
+    """
+    if not blk_dev.uuid:
+        api.current_logger().debug(
+            'Device /dev/%s has no filesystem UUID, cannot be on a disk with multiple paths.',
+            blk_dev.name
+        )
+        return False
+
+    devices_with_same_uuid = [entry for entry in lsblk_entries if entry.uuid == blk_dev.uuid]
+    count = len(devices_with_same_uuid)
+    if count > 1:
+        names = ', '.join('/dev/{}'.format(e.name) for e in devices_with_same_uuid)
+        api.current_logger().info(
+            'Device /dev/%s with UUID %s is reachable through multiple paths '
+            '(%d devices share the same UUID: %s).',
+            blk_dev.name, blk_dev.uuid, count, names
+        )
+        return True
+
+    api.current_logger().debug(
+        'Device /dev/%s with UUID %s is not on a disk with multiple paths '
+        '(only one device with this UUID).',
+        blk_dev.name, blk_dev.uuid
+    )
+    return False
+
+
+def _find_parent_disk(blk_dev, lsblk_entries):
+    """ Walk up the block device hierarchy to find the disk containing the given device. """
+    entries_by_name = {entry.name: entry for entry in lsblk_entries}
+    current = blk_dev
+    visited = set()
+    while current and current.name not in visited:
+        visited.add(current.name)
+        if current.tp == 'disk':
+            api.current_logger().debug(
+                'Parent disk of /dev/%s is /dev/%s.', blk_dev.name, current.name
+            )
+            return current
+        current = entries_by_name.get(current.parent_name)
+
+    api.current_logger().debug('Could not find parent disk of /dev/%s.', blk_dev.name)
+    return None
+
+
+def _get_partition_number(device_name):
+    """
+    Get the partition number of a partition device.
+
+    The partition number is determined by reading
+    ``/sys/class/block/<device_name>/partition``, where ``device_name`` is the
+    kernel device name (e.g. ``sda2``). The file contains the partition number
+    as exposed by the kernel (for whole-disk devices the file does not exist
+    and ``None`` is returned).
+    """
+    sysfs_path = '/sys/class/block/{}/partition'.format(device_name)
+    try:
+        with open(sysfs_path, 'r') as f:
+            content = f.read().strip()
+            if content:
+                api.current_logger().debug(
+                    'Partition number of /dev/%s is %s (from %s).',
+                    device_name, content, sysfs_path
+                )
+                return content
+            api.current_logger().debug(
+                'Partition file %s for /dev/%s is empty.', sysfs_path, device_name
+            )
+            return None
+    except (IOError, OSError) as err:
+        api.current_logger().debug(
+            'Device /dev/%s has no partition file %s (%s); not a partition.',
+            device_name, sysfs_path, err
+        )
+        return None
+
+
+def _get_disk_wwid(disk_path):
+    """ Get the WWID of a disk as used by multipath (the value reported by scsi_id -g -u). """
+    api.current_logger().debug(
+        'Getting WWID (serial) of disk %s via /usr/lib/udev/scsi_id -g -u -d %s.',
+        disk_path, disk_path
+    )
+    result = run(['/usr/lib/udev/scsi_id', '-g', '-u', '-d', disk_path])
+    wwid = result['stdout'].strip()
+    api.current_logger().info('WWID (serial) of disk %s is %s.', disk_path, wwid)
+    return wwid
+
+
+def _get_multipath_partition_path(blk_dev, lsblk_entries):
+    """
+    Get the path to the multipath partition device backing the given block device.
+
+    The multipath partition device is created only when the disk is assembled into
+    a multipath device during the upgrade boot. Its path has the form
+    /dev/disk/by-id/dm-uuid-part<partition number>-mpath-<disk wwid>.
+
+    :returns: The path to the multipath partition device, or None if it cannot be determined.
+    """
+    api.current_logger().debug(
+        'Resolving multipath partition path for device /dev/%s (UUID %s).',
+        blk_dev.name, blk_dev.uuid
+    )
+    disk = _find_parent_disk(blk_dev, lsblk_entries)
+    if not disk:
+        api.current_logger().info(
+            'Cannot determine parent disk of /dev/%s; falling back to UUID for Live Mode root.',
+            blk_dev.name
+        )
+        return None
+
+    partition_number = _get_partition_number(blk_dev.name)
+    if not partition_number:
+        api.current_logger().info(
+            'Cannot determine partition number of /dev/%s (device is not a partition); '
+            'falling back to UUID for Live Mode root.',
+            blk_dev.name
+        )
+        return None
+
+    api.current_logger().info(
+        'Device /dev/%s is partition %s on disk /dev/%s; will use multipath partition device.',
+        blk_dev.name, partition_number, disk.name
+    )
+
+    disk_path = '/dev/{}'.format(disk.name)
+    try:
+        wwid = _get_disk_wwid(disk_path)
+    except (CalledProcessError, OSError) as err:
+        api.current_logger().warning(
+            'Failed to get the WWID (serial) of %s via scsi_id: %s; falling back to UUID for Live Mode root.',
+            disk_path, str(err)
+        )
+        return None
+
+    if not wwid:
+        api.current_logger().warning(
+            'Failed to get the WWID (serial) of %s (empty output from scsi_id); '
+            'falling back to UUID for Live Mode root.',
+            disk_path
+        )
+        return None
+
+    multipath_path = '/dev/disk/by-id/dm-uuid-part{}-mpath-{}'.format(partition_number, wwid)
+    api.current_logger().info(
+        'Resolved multipath partition device for /dev/%s (partition %s, disk WWID %s) to %s.',
+        blk_dev.name, partition_number, wwid, multipath_path
+    )
+    return multipath_path
+
+
+def _get_root_arg_value(mount_point):
+    """
+    Get the value of the root= cmdline argument for the device mounted at a given mount point.
+
+    Devices on disks reachable through multiple paths are assembled into a multipath
+    device during the upgrade boot. The filesystem UUID is then exposed by multiple
+    devices, which makes referring to the device by UUID ambiguous. In such a case,
+    refer to the multipath partition device directly. Otherwise, keep using the UUID.
+    """
+    storage_info = next(api.consume(StorageInfo), None)
+    if not storage_info:
+        raise StopActorExecutionError('Did not receive any StorageInfo message.')
+
+    blk_dev = _find_block_device(storage_info.lsblk, mount_point)
+    if not blk_dev:
+        api.current_logger().warning(
+            'No block device mounted at %s found in StorageInfo; falling back to UUID=None for Live Mode root.',
+            mount_point
+        )
+        return 'UUID=None'
+
+    api.current_logger().info(
+        'Squashfs image is on device /dev/%s (mountpoint %s, type %s, UUID %s).',
+        blk_dev.name, mount_point, blk_dev.tp, blk_dev.uuid
+    )
+
+    if _is_on_disk_with_multiple_paths(blk_dev, storage_info.lsblk):
+        multipath_path = _get_multipath_partition_path(blk_dev, storage_info.lsblk)
+        if multipath_path:
+            api.current_logger().info(
+                'Using multipath partition device %s for Live Mode root (original device /dev/%s, UUID %s).',
+                multipath_path, blk_dev.name, blk_dev.uuid
+            )
+            return multipath_path
+        api.current_logger().info(
+            'Device /dev/%s is on a disk with multiple paths but multipath partition path could not be '
+            'resolved; falling back to UUID for Live Mode root.',
+            blk_dev.name
+        )
+    else:
+        api.current_logger().info(
+            'Device /dev/%s is not on a disk with multiple paths; using UUID for Live Mode root.',
+            blk_dev.name
+        )
+
+    fallback = 'UUID={}'.format(blk_dev.uuid)
+    api.current_logger().info('Using %s for Live Mode root (device /dev/%s).', fallback, blk_dev.name)
+    return fallback
 
 
 def _get_rdlvm_arg_values():
@@ -341,14 +531,29 @@ def construct_cmdline_args_for_livemode():
     liveimg_filename = os.path.basename(livemode_artifacts.squashfs_path)
     dir_path_containing_liveimg = os.path.dirname(livemode_artifacts.squashfs_path)
 
+    api.current_logger().info(
+        'Preparing Live Mode cmdline: squashfs_path=%s (configured fullpath=%s, url=%s).',
+        livemode_artifacts.squashfs_path, livemode_config.squashfs_fullpath,
+        livemode_config.url_to_load_squashfs_from
+    )
+    api.current_logger().debug(
+        'Live squashfs directory %s, filename %s.', dir_path_containing_liveimg, liveimg_filename
+    )
+
     args = {'rw': None}
 
     # if an URL is defined, boot over the network (http, nfs, ftp, ...)
     if livemode_config.url_to_load_squashfs_from:
+        api.current_logger().info('Live Mode will boot squashfs over network from %s.',
+                                  livemode_config.url_to_load_squashfs_from)
         args['root'] = 'live:{}'.format(livemode_config.url_to_load_squashfs_from)
     else:
         dev_mount_point, dir_location_on_dev = _split_path_on_mount_point(dir_path_containing_liveimg)
-        args['root'] = 'live:UUID={}'.format(_get_device_uuid(dev_mount_point))
+        api.current_logger().info(
+            'Live squashfs is on mountpoint %s (directory %s, file %s); rd.live.dir will be %s.',
+            dev_mount_point, dir_path_containing_liveimg, liveimg_filename, dir_location_on_dev
+        )
+        args['root'] = 'live:{}'.format(_get_root_arg_value(dev_mount_point))
         args['rd.live.dir'] = dir_location_on_dev
         args['rd.live.squashimg'] = liveimg_filename
 
