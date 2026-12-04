@@ -9,7 +9,9 @@ class ScanRaid(Actor):
     Detect whether software RAID is in use on the system.
 
     Checks if the mdadm package is installed and whether any MD arrays
-    are currently assembled and active by scanning mdadm configuration.
+    are currently assembled and active, including the write-intent bitmap
+    file used by each of them. Additionally, collects write-intent bitmap
+    files set via ``bitmap=`` on ARRAY lines in the mdadm configuration.
     """
 
     name = 'scan_raid'
