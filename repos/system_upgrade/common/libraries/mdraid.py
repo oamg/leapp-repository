@@ -2,6 +2,14 @@ import os
 
 from leapp.libraries.stdlib import api, CalledProcessError, run
 
+# Host paths for mdadm configuration (see mdadm.conf(5) FILES section).
+MDADM_CONFIG_PATHS = (
+    '/etc/mdadm.conf',
+    '/etc/mdadm.conf.d',
+    '/etc/mdadm/mdadm.conf',
+    '/etc/mdadm/mdadm.conf.d',
+)
+
 
 def is_mdraid_dev(dev):
     """
