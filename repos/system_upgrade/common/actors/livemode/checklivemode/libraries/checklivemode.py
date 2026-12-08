@@ -4,11 +4,11 @@ from leapp.libraries.stdlib import api
 from leapp.models import LiveModeConfig
 
 
-def check_live_mode_config(livemode):
+def check_password_options(livemode):
     """
-    Check the livemode configuration for conflicting options.
+    Check that the livemode configuration specifies a root login method for the upgrade image.
 
-    :raises StopActorExecutionError: The livemode configuration contains conflicting options.
+    :raises StopActorExecutionError: The password-related livemode options conflict.
     """
     if livemode.setup_passwordless_root and livemode.root_password_hash_file:
         raise StopActorExecutionError(
@@ -25,6 +25,25 @@ def check_live_mode_config(livemode):
                 ),
             },
         )
+
+    if not livemode.setup_passwordless_root and not livemode.root_password_hash_file:
+        reporting.create_report([
+            reporting.Title('No root login method configured for LiveMode'),
+            reporting.Summary(
+                'The root account of the live upgrade image has a locked password by default.'
+                ' A login method must be configured to ensure the image can be logged into.'
+            ),
+            reporting.Severity(reporting.Severity.HIGH),
+            reporting.Groups([reporting.Groups.INHIBITOR]),
+            reporting.Remediation(
+                hint=(
+                    "Set the 'root_password_hash_file' option to a file containing the password"
+                    ' hash to use for the root account of the live upgrade image. Alternatively,'
+                    " enable the 'setup_passwordless_root' option after carefully considering"
+                    ' the security implications.'
+                )
+            ),
+        ])
 
 
 def report_live_mode_requirements(livemode):
@@ -46,8 +65,7 @@ def report_live_mode_requirements(livemode):
         reporting.Title('Live Upgrade Mode enabled'),
         reporting.Summary(summary),
         reporting.Severity(reporting.Severity.HIGH),
-        reporting.Groups([reporting.Groups.BOOT]),
-        reporting.RelatedResource('file', '/etc/leapp/files/devel-livemode.ini')
+        reporting.Groups([reporting.Groups.BOOT, reporting.Groups.UPGRADE_PROCESS]),
     ])
 
 
@@ -59,4 +77,4 @@ def check_live_mode():
     # produce the main report informing that livemode is enabled regardless of problems in
     # the config
     report_live_mode_requirements(livemode)
-    check_live_mode_config(livemode)
+    check_password_options(livemode)

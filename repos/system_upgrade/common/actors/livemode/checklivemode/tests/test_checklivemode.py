@@ -11,10 +11,17 @@ from leapp.models import LiveModeConfig
 @pytest.mark.parametrize(
     ('livemode_config', 'should_report'),
     (
-        (LiveModeConfig(is_enabled=True, squashfs_fullpath='path'), True),
+        (
+            LiveModeConfig(
+                is_enabled=True,
+                squashfs_fullpath='path',
+                root_password_hash_file='/hash-file',
+            ),
+            True,
+        ),
         (LiveModeConfig(is_enabled=False, squashfs_fullpath='path'), False),
         (None, False),
-    )
+    ),
 )
 def test_report_livemode_requirements(monkeypatch, livemode_config, should_report):
     messages = [livemode_config] if livemode_config else []
@@ -32,15 +39,16 @@ def test_report_livemode_requirements(monkeypatch, livemode_config, should_repor
 
 
 @pytest.mark.parametrize(
-    ('setup_passwordless_root', 'root_password_hash_file', 'should_fail'),
+    ('setup_passwordless_root', 'root_password_hash_file', 'should_fail', 'should_inhibit'),
     (
-        (True, '/hash-file', True),
-        (True, '', False),
-        (False, '/hash-file', False),
-        (False, '', False),
+        (True, '/hash-file', True, False),
+        (True, '', False, False),
+        (False, '/hash-file', False, False),
+        (False, '', False, True),
     )
 )
-def test_conflicting_options(monkeypatch, setup_passwordless_root, root_password_hash_file, should_fail):
+def test_password_options(monkeypatch, setup_passwordless_root, root_password_hash_file,
+                          should_fail, should_inhibit):
     livemode_config = LiveModeConfig(
         is_enabled=True,
         squashfs_fullpath='path',
@@ -60,4 +68,9 @@ def test_conflicting_options(monkeypatch, setup_passwordless_root, root_password
 
     # the main report informing that livemode is enabled should be produced
     # regardless of problems in the config
-    assert reporting.create_report.called == 1
+    assert reporting.create_report.called == 1 + int(should_inhibit)
+    reports = reporting.create_report.reports
+    assert (
+        any(reporting.Groups.INHIBITOR in report['groups'] for report in reports)
+        == should_inhibit
+    )
