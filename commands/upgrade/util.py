@@ -20,7 +20,7 @@ EXPERIMENTAL_FEATURES = {
     'livemode': [
         'live_image_generator',
         'live_mode_config_scanner',
-        'live_mode_reporter',
+        'check_live_mode',
         'prepare_live_image',
         'emit_livemode_requirements',
         'remove_live_image',
