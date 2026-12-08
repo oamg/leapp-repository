@@ -52,7 +52,7 @@ keys:
 
 | Configuration field | Value type | Default | Semantics |
 |---------------------|------------|---------|-----------|
-| `squashfs_image_path` | `str` | `/var/lib/leapp/live-upgrade.img` |  Location where the squashfs image of the minimal target system will be placed. |
+| `squashfs_image_path` | `str` | `/var/lib/leapp/live-upgrade.img` |  Location where the squashfs image of the minimal target system will be placed. The image is created owned by `root` with `0600` access rights, as it can contain sensitive data (e.g. password hashes). Make sure the directory the image is placed into (and its parent directories) is not accessible by unprivileged users. |
 | `additional_packages` | `List[str]` | `[]` | Additional packages to be installed into the squashfs image. |
 | `autostart_upgrade_after_reboot` | `bool` | `True` | If set to True, the upgrade will start automatically after the reboot. Otherwise a manual trigger is required. |
 | `setup_network_manager` | `bool` | `False` | Try enabling Network Manager in the squashfs image. |
