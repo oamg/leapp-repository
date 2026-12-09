@@ -1,3 +1,4 @@
+import os
 import sys
 from collections import namedtuple
 from enum import Enum
@@ -79,8 +80,12 @@ def test_enablement_conditions(monkeypatch, case_descr):
             assert should_scan
 
 
-def test_config_scanning(monkeypatch):
+def test_config_scanning(monkeypatch, leapp_tmpdir):
     """ Test whether scanning a valid config is properly transcribed into a config message. """
+
+    hash_file = os.path.join(leapp_tmpdir, 'pwd-hash')
+    with open(hash_file, 'w') as f:
+        f.write('$6$salt$hash\n')
 
     config = {
         'livemode': {
@@ -92,7 +97,7 @@ def test_config_scanning(monkeypatch):
             'dracut_network': '',
             'url_to_load_squashfs_image_from': '',
             'setup_opensshd_using_auth_keys': '/root/.ssh/authorized_keys',
-            'root_password_hash_file': '/root/pwd-hash',
+            'root_password_hash_file': hash_file,
             'capture_strace_info_into': ''
         }
     }
@@ -111,5 +116,86 @@ def test_config_scanning(monkeypatch):
     assert produced_message.additional_packages == ['petri-nets']
     assert produced_message.squashfs_fullpath == '/var/lib/leapp/live-upgrade2.img'
     assert produced_message.setup_opensshd_with_auth_keys == '/root/.ssh/authorized_keys'
-    assert produced_message.root_password_hash_file == '/root/pwd-hash'
+    assert produced_message.root_password_hash_file == hash_file
     assert produced_message.setup_network_manager
+
+
+def test_config_scanning_no_hash_file(monkeypatch):
+    """ Test that a config without the root password hash file option set is accepted. """
+    config = {
+        'livemode': {
+            'squashfs_image_path': '/var/lib/leapp/live-upgrade2.img',
+            'additional_packages': ['petri-nets'],
+            'autostart_upgrade_after_reboot': True,
+            'setup_network_manager': True,
+            'setup_passwordless_root': True,
+            'dracut_network': '',
+            'url_to_load_squashfs_image_from': '',
+            'setup_opensshd_using_auth_keys': '',
+            'root_password_hash_file': '',
+            'capture_strace_info_into': ''
+        }
+    }
+    monkeypatch.setattr(api, 'current_actor', CurrentActorMocked(config=config))
+    monkeypatch.setattr(scan_livemode_config_lib, 'should_scan_config', lambda: True)
+    monkeypatch.setattr(api, 'produce', produce_mocked())
+
+    scan_livemode_config_lib.scan_config_and_emit_message()
+
+    assert api.produce.called
+    assert len(api.produce.model_instances) == 1
+    assert api.produce.model_instances[0].root_password_hash_file == ''
+
+
+@pytest.mark.parametrize(
+    ('hash_file_content', 'should_fail'),
+    (
+        ('$6$salt$hash', False),
+        ('\n\t $6$salt$hash \n', False),
+        (None, True),
+        ('', True),
+        ('  \n\t ', True),
+        ('$6$salt$ha:sh', True),
+        ('$6$salt$hash\nanother-line', True),
+    )
+)
+def test_root_password_hash_file_content(leapp_tmpdir, hash_file_content, should_fail):
+    hash_file = os.path.join(leapp_tmpdir, 'pwd-hash')
+    if hash_file_content is not None:
+        with open(hash_file, 'w') as f:
+            f.write(hash_file_content)
+
+    if should_fail:
+        with pytest.raises(StopActorExecutionError):
+            scan_livemode_config_lib.check_root_password_hash_file(hash_file)
+    else:
+        scan_livemode_config_lib.check_root_password_hash_file(hash_file)
+
+
+@pytest.mark.parametrize(
+    ('hash_file_kind', 'should_fail'),
+    (
+        ('unset', False),
+        ('relative', True),
+        ('directory', True),
+    )
+)
+def test_root_password_hash_file_path(monkeypatch, leapp_tmpdir, hash_file_kind, should_fail):
+    # a valid hash file in the working directory, so a relative path can fail only on not being absolute
+    monkeypatch.chdir(leapp_tmpdir)
+    with open(os.path.join(leapp_tmpdir, 'pwd-hash'), 'w') as f:
+        f.write('$6$salt$hash\n')
+    os.mkdir(os.path.join(leapp_tmpdir, 'pwd-hash-dir'))
+
+    hash_file_paths = {
+        'unset': '',
+        'relative': 'pwd-hash',
+        'directory': os.path.join(leapp_tmpdir, 'pwd-hash-dir'),
+    }
+    hash_file_path = hash_file_paths[hash_file_kind]
+
+    if should_fail:
+        with pytest.raises(StopActorExecutionError):
+            scan_livemode_config_lib.check_root_password_hash_file(hash_file_path)
+    else:
+        scan_livemode_config_lib.check_root_password_hash_file(hash_file_path)
