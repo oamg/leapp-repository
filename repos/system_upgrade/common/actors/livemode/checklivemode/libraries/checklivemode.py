@@ -46,6 +46,56 @@ def check_password_options(livemode):
         ])
 
 
+def check_root_password_hash_file(livemode):
+    """
+    Check that the configured root password hash file path is absolute and the file exists and is readable.
+
+    :raises StopActorExecutionError: The root password hash file does not exist or is not readable.
+    """
+    hash_file_path = livemode.root_password_hash_file
+    if not hash_file_path:
+        return
+
+    if not hash_file_path.startswith('/'):
+        raise StopActorExecutionError(
+            'The path to the root password hash file for LiveMode must be absolute.',
+            details={
+                'details': f'The path {hash_file_path} is not an absolute path.',
+                'hint': (
+                    "Set the 'root_password_hash_file' option to an absolute path"
+                    ' containing the password hash to use for the root account of'
+                    ' the live upgrade image.'
+                ),
+            },
+        )
+
+    # TODO: the below checks are also done at the time of use in the modify_userspace_for_livemode
+    # actor which occurs much later in the preupgrade stage of the upgrade (after package download),
+    # let's also check here to provide early feedback
+    err_msg = 'Could not set the root password for the upgrade environment.'
+    try:
+        with open(hash_file_path) as f:
+            pwd_hash = f.read().strip()
+    except OSError as err:
+        raise StopActorExecutionError(
+            err_msg,
+            details={
+                'details': f'Failed to read the password hash file {hash_file_path}: {err}'
+            },
+        )
+
+    # TODO(mmatuska): This is a very basic check, but there is no straightforward way to
+    # check the format
+    if not pwd_hash or any(char in pwd_hash for char in (':', '\n')):
+        raise StopActorExecutionError(
+            err_msg,
+            details={
+                'details': f'The password hash file {hash_file_path} does not'
+                           ' contain a single valid hash.'
+            },
+        )
+
+
 def report_live_mode_requirements(livemode):
     storage_part = (
         'The Live Upgrade Mode requires at least 2 GB of additional space '
@@ -78,3 +128,4 @@ def check_live_mode():
     # the config
     report_live_mode_requirements(livemode)
     check_password_options(livemode)
+    check_root_password_hash_file(livemode)

@@ -269,19 +269,10 @@ def read_root_password_hash(hash_file_path):
     :rtype: str
     :raises StopActorExecutionError: The hash file could not be read.
     """
-    if not hash_file_path.startswith('/'):
-        raise StopActorExecutionError(
-            'The path to the root password hash file for LiveMode must be absolute.',
-            details={
-                'details': f'The path {hash_file_path} is not an absolute path.',
-                'hint': (
-                    "Set the 'root_password_hash_file' option to an absolute path"
-                    ' containing the password hash to use for the root account of'
-                    ' the live upgrade image.'
-                ),
-            },
-        )
+    # NOTE no need to check if the path is absolute - already done in the checklivemode actor
 
+    # TODO: the below two check are duplicate in the checklivemode actor to
+    # provide errors earlier, update them together with these
     err_msg = 'Could not set the root password for the upgrade environment.'
     try:
         with open(hash_file_path) as f:
