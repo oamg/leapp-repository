@@ -26,6 +26,57 @@ def should_scan_config():
     return True
 
 
+def check_root_password_hash_file(hash_file_path):
+    """
+    Check that the configured root password hash file path is absolute and the file exists and is readable.
+
+    Does nothing when the option is not set.
+
+    :raises StopActorExecutionError: The root password hash file does not exist or is not readable.
+    """
+    if not hash_file_path:
+        return
+
+    if not hash_file_path.startswith('/'):
+        raise StopActorExecutionError(
+            'The path to the root password hash file for LiveMode must be absolute.',
+            details={
+                'details': f'The path {hash_file_path} is not an absolute path.',
+                'hint': (
+                    "Set the 'root_password_hash_file' option to an absolute path"
+                    ' containing the password hash to use for the root account of'
+                    ' the live upgrade image.'
+                ),
+            },
+        )
+
+    # TODO: the below checks are also done at the time of use in the modify_userspace_for_livemode
+    # actor which occurs much later in the preupgrade stage of the upgrade (after package download),
+    # let's also check here to provide early feedback
+    err_msg = 'Could not set the root password for the upgrade environment.'
+    try:
+        with open(hash_file_path) as f:
+            pwd_hash = f.read().strip()
+    except OSError as err:
+        raise StopActorExecutionError(
+            err_msg,
+            details={
+                'details': f'Failed to read the password hash file {hash_file_path}: {err}'
+            },
+        )
+
+    # TODO(mmatuska): This is a very basic check, but there is no straightforward way to
+    # check the format
+    if not pwd_hash or any(char in pwd_hash for char in (':', '\n')):
+        raise StopActorExecutionError(
+            err_msg,
+            details={
+                'details': f'The password hash file {hash_file_path} does not'
+                           ' contain a single valid hash.'
+            },
+        )
+
+
 def scan_config_and_emit_message():
     if not should_scan_config():
         return
@@ -59,4 +110,7 @@ def scan_config_and_emit_message():
     config_msg_init_kwargs['is_enabled'] = True
 
     config_msg = LiveModeConfig(**config_msg_init_kwargs)
+    # the check accesses the filesystem, so it runs in this (facts phase) actor
+    # rather than in the check_live_mode actor
+    check_root_password_hash_file(config_msg.root_password_hash_file)
     api.produce(config_msg)
