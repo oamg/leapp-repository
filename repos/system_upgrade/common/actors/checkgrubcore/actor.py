@@ -48,7 +48,7 @@ class CheckGrubCore(Actor):
                         'We assumed GRUB2 core is located on the same device(s) as /boot, '
                         'however Leapp could not detect GRUB2 on those device(s). '
                         'This means GRUB2 core will not be updated during the upgrade process and '
-                        'the system will probably ' 'boot into the old kernel after the upgrade. '
+                        'the system will probably boot into the old kernel after the upgrade. '
                         'GRUB2 core needs to be updated manually on legacy (BIOS) systems to '
                         'fix this.'
                     ),
