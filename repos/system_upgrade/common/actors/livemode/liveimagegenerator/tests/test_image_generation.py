@@ -4,37 +4,257 @@ import shutil
 
 import pytest
 
+from leapp.exceptions import StopActorExecutionError
 from leapp.libraries.actor import liveimagegenerator as live_image_generator_lib
 from leapp.libraries.common import mounting
 from leapp.libraries.common.testutils import CurrentActorMocked, produce_mocked
-from leapp.libraries.stdlib import api
+from leapp.libraries.stdlib import api, CalledProcessError
 from leapp.models import LiveModeArtifacts, LiveModeConfig, TargetUserSpaceInfo
 
 
-def test_squafs_creation(monkeypatch):
-    userspace_info = TargetUserSpaceInfo(path='/USERSPACE', scratch='/SCRATCH', mounts='/MOUNTS')
-    livemode_config = LiveModeConfig(is_enabled=True, squashfs_fullpath='/var/lib/leapp/squashfs.img')
+def _get_current_umask():
+    current_umask = os.umask(0)
+    os.umask(current_umask)
+    return current_umask
 
-    def exists_mock(path):
-        assert path == '/var/lib/leapp/squashfs.img'
-        return True
 
-    monkeypatch.setattr(os.path, 'exists', exists_mock)
+def _make_build_setup(tmp_path):
+    userspace_dir = tmp_path / 'userspace'
+    userspace_dir.mkdir()
+    userspace_info = TargetUserSpaceInfo(
+        path=str(userspace_dir), scratch='<scratch>', mounts='<mounts>'
+    )
 
-    def unlink_mock(path):
-        assert path == '/var/lib/leapp/squashfs.img'
+    image_dir = tmp_path / 'image-dir'
+    image_dir.mkdir()
+    image_path = str(image_dir / 'live-upgrade.img')
 
-    monkeypatch.setattr(os, 'unlink', unlink_mock)
+    livemode_config = LiveModeConfig(is_enabled=True, squashfs_fullpath=image_path)
+    return livemode_config, userspace_info, image_dir, image_path
 
-    commands_executed = []
+
+def _mksquashfs_run_mock(observations):
+    """
+    Create a mock of the mksquashfs execution to be used by build_squashfs tests.
+    """
+    def run_mock(command):
+        build_dir = os.path.dirname(command[2])
+        observations['mksquashfs_command'] = list(command)
+        observations['build_dir'] = build_dir
+        observations['build_dir_perms'] = os.stat(build_dir).st_mode & 0o777
+        observations['umask_during_build'] = _get_current_umask()
+
+        with open(command[2], 'w') as image_file:
+            image_file.write('new.img')
+        # default perms of an image created by mksquashfs are 0o644
+        os.chmod(command[2], 0o644)
+
+    return run_mock
+
+
+def test_squashfs_creation(monkeypatch, tmp_path):
+    """
+    Test whether the squashfs image is built soundly and securely.
+
+    The image is expected to be:
+    1) built inside a private build subdirectory in the configured image
+       location, with a restrictive umask in effect during the build
+    2) restricted to be accessible by its owner only before it is moved
+       to its destination
+    3) moved to the configured destination
+    4) the umask in effect before the build is restored afterwards
+    """
+    livemode_config, userspace_info, image_dir, image_path = _make_build_setup(tmp_path)
+
+    # an already existing image is expected to be replaced
+    with open(image_path, 'w') as image_file:
+        image_file.write('old.img')
+
+    original_umask = _get_current_umask()
+    observations = {}
+    monkeypatch.setattr(live_image_generator_lib, 'run', _mksquashfs_run_mock(observations))
+
+    result = live_image_generator_lib.build_squashfs(livemode_config, userspace_info)
+
+    # the image has been built inside a private build directory next to its destination
+    build_dir = observations['build_dir']
+    assert os.path.dirname(build_dir) == str(image_dir)
+    assert os.path.basename(build_dir).startswith('leapp-livemode-')
+    assert observations['build_dir_perms'] == 0o700
+    assert observations['mksquashfs_command'][:2] == ['mksquashfs', userspace_info.path]
+    assert observations['mksquashfs_command'][2] == os.path.join(build_dir, 'live-upgrade.img')
+
+    # restrictive umask has been in effect during the build and restored afterwards
+    assert observations['umask_during_build'] == 0o177
+    assert _get_current_umask() == original_umask
+
+    # the new image has been moved to destination with owner-only access rights
+    assert result == image_path
+    with open(image_path) as image_file:
+        assert image_file.read() == 'new.img'
+    image_stat = os.stat(image_path)
+    assert image_stat.st_uid == os.geteuid()
+    assert image_stat.st_mode & 0o777 == 0o600
+
+    # no build directory is left behind
+    assert os.listdir(image_dir) == ['live-upgrade.img']
+
+
+def test_squashfs_creation_failure(monkeypatch, tmp_path):
+    """
+    Test that a failed image build stops the upgrade, restores the umask and
+    leaves no build directory behind.
+
+    Note that the already existing image is removed before the new one is built,
+    so a failed build leaves the destination without any image.
+    """
+    livemode_config, userspace_info, image_dir, image_path = _make_build_setup(tmp_path)
+    with open(image_path, 'w') as image_file:
+        image_file.write('old.img')
+
+    original_umask = _get_current_umask()
 
     def run_mock(command):
-        commands_executed.append(command[0])
+        raise CalledProcessError('mksquashfs failed', command, {})
 
     monkeypatch.setattr(live_image_generator_lib, 'run', run_mock)
 
-    live_image_generator_lib.build_squashfs(livemode_config, userspace_info)
-    assert commands_executed == ['mksquashfs']
+    with pytest.raises(StopActorExecutionError):
+        live_image_generator_lib.build_squashfs(livemode_config, userspace_info)
+
+    # the already existing image has been removed before the build started
+    assert not os.path.exists(image_path)
+    # the umask has been restored and no build directory is left behind
+    assert _get_current_umask() == original_umask
+    assert os.listdir(image_dir) == []
+
+
+def test_insecure_image_is_not_moved(monkeypatch, tmp_path):
+    """
+    Test that the image is not moved to its destination when it cannot be
+    restricted to be accessible by its owner only.
+    """
+    livemode_config, userspace_info, image_dir, image_path = _make_build_setup(tmp_path)
+
+    # the real chmod is captured before os.chmod gets mocked below
+    real_chmod = os.chmod
+
+    def run_mock(command):
+        # mksquashfs may create the image with permissive access rights
+        with open(command[2], 'w') as image_file:
+            image_file.write('new.img')
+        real_chmod(command[2], 0o644)
+
+    monkeypatch.setattr(live_image_generator_lib, 'run', run_mock)
+    # simulate the restriction of the image access rights not being applied
+    monkeypatch.setattr(os, 'chmod', lambda path, mode: None)
+
+    with pytest.raises(StopActorExecutionError):
+        live_image_generator_lib.build_squashfs(livemode_config, userspace_info)
+
+    # the insecure image has not been moved to the destination and no build directory is left behind
+    assert not os.path.exists(image_path)
+    assert os.listdir(image_dir) == []
+
+
+def test_move_failure_when_destination_cannot_be_replaced(monkeypatch, tmp_path):
+    """
+    Test that the upgrade is stopped when the new image cannot be moved
+    to its destination, e.g. when the configured destination is a directory.
+    """
+    livemode_config, userspace_info, image_dir, image_path = _make_build_setup(tmp_path)
+
+    # the image destination is a directory - it can be neither removed nor replaced
+    # by the image file
+    os.mkdir(image_path)
+
+    observations = {}
+    monkeypatch.setattr(live_image_generator_lib, 'run', _mksquashfs_run_mock(observations))
+
+    with pytest.raises(StopActorExecutionError):
+        live_image_generator_lib.build_squashfs(livemode_config, userspace_info)
+
+    # the build has been performed (despite the destination not being removable),
+    # but the image could not be moved to the destination and no build directory is left behind
+    assert os.path.isdir(image_path)
+    assert os.listdir(image_dir) == ['live-upgrade.img']
+
+
+def test_existing_image_removal_failure_is_not_fatal(monkeypatch, tmp_path):
+    """
+    Test that the image is still built and moved to its destination even when the already
+    existing image cannot be removed.
+    """
+    livemode_config, userspace_info, image_dir, image_path = _make_build_setup(tmp_path)
+
+    with open(image_path, 'w') as image_file:
+        image_file.write('old.img')
+
+    observations = {}
+    monkeypatch.setattr(live_image_generator_lib, 'run', _mksquashfs_run_mock(observations))
+
+    def unlink_mock(path):
+        raise OSError('Permission denied')
+
+    monkeypatch.setattr(os, 'unlink', unlink_mock)
+
+    result = live_image_generator_lib.build_squashfs(livemode_config, userspace_info)
+
+    # the new image has been built and moved to its destination with owner-only access rights
+    assert result == image_path
+    with open(image_path) as image_file:
+        assert image_file.read() == 'new.img'
+    assert os.stat(image_path).st_mode & 0o777 == 0o600
+
+    # no build directory is left behind
+    assert os.listdir(image_dir) == ['live-upgrade.img']
+
+
+def test_build_directory_creation_failure(tmp_path):
+    """
+    Test that the upgrade is stopped when the build directory cannot be created,
+    e.g. when the configured image directory does not exist.
+    """
+    userspace_dir = tmp_path / 'userspace'
+    userspace_dir.mkdir()
+    userspace_info = TargetUserSpaceInfo(path=str(userspace_dir), scratch='<scratch>', mounts='<mounts>')
+
+    image_path = str(tmp_path / 'nonexistent-dir' / 'live-upgrade.img')
+    livemode_config = LiveModeConfig(is_enabled=True, squashfs_fullpath=image_path)
+
+    with pytest.raises(StopActorExecutionError):
+        live_image_generator_lib.build_squashfs(livemode_config, userspace_info)
+
+
+def test_existing_symlink_destination_is_replaced(monkeypatch, tmp_path):
+    """
+    Test that a symlink at the image destination does not cause writing through
+    the symlink - the symlink itself is replaced by the new image.
+    """
+    livemode_config, userspace_info, image_dir, image_path = _make_build_setup(tmp_path)
+
+    symlink_target = tmp_path / 'symlink-target'
+    with open(symlink_target, 'w') as target_file:
+        target_file.write('target-content')
+    os.symlink(symlink_target, image_path)
+
+    observations = {}
+    monkeypatch.setattr(live_image_generator_lib, 'run', _mksquashfs_run_mock(observations))
+
+    result = live_image_generator_lib.build_squashfs(livemode_config, userspace_info)
+
+    # the symlink has been replaced by the new image, its target has not been modified
+    assert result == image_path
+    assert not os.path.islink(image_path)
+    with open(image_path) as image_file:
+        assert image_file.read() == 'new.img'
+
+    assert os.stat(image_path).st_mode & 0o777 == 0o600
+    with open(symlink_target) as target_file:
+        assert target_file.read() == 'target-content'
+
+    # no build directory is left behind
+    assert os.listdir(image_dir) == ['live-upgrade.img']
 
 
 def test_userspace_lightening(monkeypatch):
