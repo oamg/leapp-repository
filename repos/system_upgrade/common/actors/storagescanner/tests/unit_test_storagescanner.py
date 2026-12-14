@@ -254,46 +254,134 @@ def test_get_mount_info(monkeypatch):
 def test_get_lsblk_info(monkeypatch):
     bytes_per_gb = 1 << 30
 
-    def get_cmd_output_mocked(cmd, delim, expected_len):
-        if cmd == ['lsblk', '-pbnr', '--output', 'NAME,MAJ:MIN,RM,SIZE,RO,TYPE,MOUNTPOINT,PKNAME']:
-            output_lines_split_on_whitespace = [
-                ['/dev/vda', '252:0', '0', str(40 * bytes_per_gb), '0', 'disk', '', ''],
-                ['/dev/vda1', '252:1', '0', str(1 * bytes_per_gb), '0', 'part', '/boot', ''],
-                ['/dev/vda2', '252:2', '0', str(39 * bytes_per_gb), '0', 'part', '', ''],
-                ['/dev/mapper/rhel_ibm--p8--kvm--03--guest--02-root', '253:0', '0', str(38 * bytes_per_gb), '0', 'lvm',
-                    '/', ''],
-                ['/dev/mapper/rhel_ibm--p8--kvm--03--guest--02-swap', '253:1', '0', str(1 * bytes_per_gb), '0', 'lvm',
-                    '[SWAP]', ''],
-                ['/dev/mapper/luks-01b60fff-a2a8-4c03-893f-056bfc3f06f6', '254:0', '0', str(38 * bytes_per_gb), '0',
-                    'crypt', '', '/dev/nvme0n1p1'],
-                ['/dev/nvme0n1p1', '259:1', '0', str(39 * bytes_per_gb), '0', 'part', '', '/dev/nvme0n1'],
+    def get_lsblk_devices_mocked(cmd):
+        if cmd == ['lsblk', '-pb', '--json', '--output', 'NAME,MAJ:MIN,RM,SIZE,RO,TYPE,MOUNTPOINT,PKNAME']:
+            # The output corresponds to the lsblk command above: device sizes are printed in bytes and
+            # device names are printed as full device paths. Without the --raw option, lsblk reports
+            # nested devices (e.g. partitions) under the 'children' key of their parent device.
+            return [
+                {
+                    'name': '/dev/vda',
+                    'maj:min': '252:0',
+                    'rm': False,
+                    'size': 40 * bytes_per_gb,
+                    'ro': False,
+                    'type': 'disk',
+                    'mountpoint': None,
+                    'pkname': None,
+                    'children': [
+                        {
+                            'name': '/dev/vda1',
+                            'maj:min': '252:1',
+                            'rm': False,
+                            'size': 1 * bytes_per_gb,
+                            'ro': False,
+                            'type': 'part',
+                            'mountpoint': '/boot',
+                            'pkname': '/dev/vda'
+                        },
+                        {
+                            'name': '/dev/vda2',
+                            'maj:min': '252:2',
+                            'rm': False,
+                            'size': 39 * bytes_per_gb,
+                            'ro': False,
+                            'type': 'part',
+                            'mountpoint': None,
+                            'pkname': '/dev/vda'
+                        }
+                    ]
+                },
+                {
+                    'name': '/dev/mapper/rhel_ibm--p8--kvm--03--guest--02-root',
+                    'maj:min': '253:0',
+                    'rm': False,
+                    'size': 38 * bytes_per_gb,
+                    'ro': False,
+                    'type': 'lvm',
+                    'mountpoint': '/',
+                    'pkname': None
+                },
+                {
+                    'name': '/dev/mapper/rhel_ibm--p8--kvm--03--guest--02-swap',
+                    'maj:min': '253:1',
+                    'rm': False,
+                    'size': 1 * bytes_per_gb,
+                    'ro': False,
+                    'type': 'lvm',
+                    'mountpoint': '[SWAP]',
+                    'pkname': None
+                },
+                {
+                    'name': '/dev/mapper/luks-01b60fff-a2a8-4c03-893f-056bfc3f06f6',
+                    'maj:min': '254:0',
+                    'rm': False,
+                    'size': 38 * bytes_per_gb,
+                    'ro': False,
+                    'type': 'crypt',
+                    'mountpoint': None,
+                    'pkname': '/dev/nvme0n1p1'
+                },
+                {
+                    'name': '/dev/nvme0n1p1',
+                    'maj:min': '259:1',
+                    'rm': False,
+                    'size': 39 * bytes_per_gb,
+                    'ro': False,
+                    'type': 'part',
+                    'mountpoint': None,
+                    'pkname': '/dev/nvme0n1'
+                },
+                {
+                    'name': '/dev/sdb',
+                    'maj:min': '8:16',
+                    'rm': False,
+                    'size': 20 * bytes_per_gb,
+                    'ro': False,
+                    'type': 'disk',
+                    'mountpoint': None,
+                    'pkname': None,
+                    'children': [
+                        {
+                            'name': '/dev/sdb1',
+                            'maj:min': '8:17',
+                            'rm': False,
+                            'size': 10 * bytes_per_gb,
+                            'ro': False,
+                            'type': 'part',
+                            # mount points can contain whitespaces, which the JSON output keeps intact
+                            'mountpoint': '/mnt/directory with whitespaces',
+                            'pkname': '/dev/sdb'
+                        }
+                    ]
+                }
             ]
-            yield from output_lines_split_on_whitespace
-        elif len(cmd) == 5 and cmd[:4] == ['lsblk', '-nr', '--output', 'NAME,KNAME,SIZE']:
-            # We cannot have the output in a list, since the command is called per device. Therefore, we have to map
-            # each device path to its output.
-            output_lines_split_on_whitespace_per_device = {
-                '/dev/vda': ['vda', 'vda', '40G'],
-                '/dev/vda1': ['vda1', 'vda1', '1G'],
-                '/dev/vda2': ['vda2', 'vda2', '39G'],
+        if cmd[:4] == ['lsblk', '--json', '--output', 'NAME,KNAME,SIZE']:
+            # We cannot have the output in a single mapping, since the command is called per device.
+            # Therefore, we have to map each device path to its output.
+            devices_per_dev_path = {
+                '/dev/vda': {'name': 'vda', 'kname': 'vda', 'size': '40G'},
+                '/dev/vda1': {'name': 'vda1', 'kname': 'vda1', 'size': '1G'},
+                '/dev/vda2': {'name': 'vda2', 'kname': 'vda2', 'size': '39G'},
                 '/dev/mapper/rhel_ibm--p8--kvm--03--guest--02-root':
-                    ['rhel_ibm--p8--kvm--03--guest--02-root', 'kname1', '38G'],
+                    {'name': 'rhel_ibm--p8--kvm--03--guest--02-root', 'kname': 'kname1', 'size': '38G'},
                 '/dev/mapper/rhel_ibm--p8--kvm--03--guest--02-swap':
-                    ['rhel_ibm--p8--kvm--03--guest--02-swap', 'kname2', '1G'],
+                    {'name': 'rhel_ibm--p8--kvm--03--guest--02-swap', 'kname': 'kname2', 'size': '1G'},
                 '/dev/mapper/luks-01b60fff-a2a8-4c03-893f-056bfc3f06f6':
-                    ['luks-01b60fff-a2a8-4c03-893f-056bfc3f06f6', 'dm-0', '38G'],
-                '/dev/nvme0n1p1': ['nvme0n1p1', 'nvme0n1p1', '39G'],
-                '/dev/nvme0n1': ['nvme0n1', 'nvme0n1', '40G'],
+                    {'name': 'luks-01b60fff-a2a8-4c03-893f-056bfc3f06f6', 'kname': 'dm-0', 'size': '38G'},
+                '/dev/nvme0n1p1': {'name': 'nvme0n1p1', 'kname': 'nvme0n1p1', 'size': '39G'},
+                '/dev/nvme0n1': {'name': 'nvme0n1', 'kname': 'nvme0n1', 'size': '40G'},
+                '/dev/sdb': {'name': 'sdb', 'kname': 'sdb', 'size': '20G'},
+                '/dev/sdb1': {'name': 'sdb1', 'kname': 'sdb1', 'size': '10G'},
             }
             dev_path = cmd[4]
-            if dev_path not in output_lines_split_on_whitespace_per_device:
+            if dev_path not in devices_per_dev_path:
                 raise ValueError('Attempting to call lsblk on an unexpected device: {}'.format(dev_path))
-            yield output_lines_split_on_whitespace_per_device[dev_path]
+            return [devices_per_dev_path[dev_path]]
 
-        else:
-            raise ValueError('Attempting to call unexpected command: {}'.format(cmd))
+        raise ValueError('Attempting to call unexpected command: {}'.format(cmd))
 
-    monkeypatch.setattr(storagescanner, '_get_cmd_output', get_cmd_output_mocked)
+    monkeypatch.setattr(storagescanner, '_get_lsblk_devices', get_lsblk_devices_mocked)
     expected = [
         LsblkEntry(
             name='vda',
@@ -317,8 +405,8 @@ def test_get_lsblk_info(monkeypatch):
             ro='0',
             tp='part',
             mountpoint='/boot',
-            parent_name='',
-            parent_path=''),
+            parent_name='vda',
+            parent_path='/dev/vda'),
         LsblkEntry(
             name='vda2',
             kname='vda2',
@@ -329,8 +417,8 @@ def test_get_lsblk_info(monkeypatch):
             ro='0',
             tp='part',
             mountpoint='',
-            parent_name='',
-            parent_path=''),
+            parent_name='vda',
+            parent_path='/dev/vda'),
         LsblkEntry(
             name='rhel_ibm--p8--kvm--03--guest--02-root',
             kname='kname1',
@@ -379,6 +467,103 @@ def test_get_lsblk_info(monkeypatch):
             mountpoint='',
             parent_name='nvme0n1',
             parent_path='/dev/nvme0n1'),
+        LsblkEntry(
+            name='sdb',
+            kname='sdb',
+            maj_min='8:16',
+            rm='0',
+            size='20G',
+            bsize=20 * bytes_per_gb,
+            ro='0',
+            tp='disk',
+            mountpoint='',
+            parent_name='',
+            parent_path=''),
+        LsblkEntry(
+            name='sdb1',
+            kname='sdb1',
+            maj_min='8:17',
+            rm='0',
+            size='10G',
+            bsize=10 * bytes_per_gb,
+            ro='0',
+            tp='part',
+            mountpoint='/mnt/directory with whitespaces',
+            parent_name='sdb',
+            parent_path='/dev/sdb'),
+        ]
+
+    actual = storagescanner._get_lsblk_info()
+    assert expected == actual
+
+
+def test_get_lsblk_info_with_string_json_values(monkeypatch):
+    """ Test that lsblk output is parsed correctly also when printed by older util-linux versions.
+
+    Older versions of the util-linux package (e.g. the one available on RHEL 8) print all lsblk
+    values as JSON strings instead of using JSON booleans and numbers.
+    """
+    def get_lsblk_devices_mocked(cmd):
+        if cmd == ['lsblk', '-pb', '--json', '--output', 'NAME,MAJ:MIN,RM,SIZE,RO,TYPE,MOUNTPOINT,PKNAME']:
+            return [
+                {
+                    'name': '/dev/vda',
+                    'maj:min': '252:0',
+                    'rm': '0',
+                    'size': '107374182400',
+                    'ro': '0',
+                    'type': 'disk',
+                    'mountpoint': None,
+                    'pkname': None,
+                    'children': [
+                        {
+                            'name': '/dev/vda1',
+                            'maj:min': '252:1',
+                            'rm': '0',
+                            'size': '1073741824',
+                            'ro': '0',
+                            'type': 'part',
+                            'mountpoint': '/boot',
+                            'pkname': '/dev/vda'
+                        }
+                    ]
+                }
+            ]
+        if cmd[:4] == ['lsblk', '--json', '--output', 'NAME,KNAME,SIZE']:
+            return [
+                {
+                    '/dev/vda': {'name': 'vda', 'kname': 'vda', 'size': '100G'},
+                    '/dev/vda1': {'name': 'vda1', 'kname': 'vda1', 'size': '1G'},
+                }[cmd[4]]
+            ]
+
+        raise ValueError('Attempting to call unexpected command: {}'.format(cmd))
+    monkeypatch.setattr(storagescanner, '_get_lsblk_devices', get_lsblk_devices_mocked)
+    expected = [
+        LsblkEntry(
+            name='vda',
+            kname='vda',
+            maj_min='252:0',
+            rm='0',
+            size='100G',
+            bsize=107374182400,
+            ro='0',
+            tp='disk',
+            mountpoint='',
+            parent_name='',
+            parent_path=''),
+        LsblkEntry(
+            name='vda1',
+            kname='vda1',
+            maj_min='252:1',
+            rm='0',
+            size='1G',
+            bsize=1073741824,
+            ro='0',
+            tp='part',
+            mountpoint='/boot',
+            parent_name='vda',
+            parent_path='/dev/vda'),
         ]
 
     actual = storagescanner._get_lsblk_info()

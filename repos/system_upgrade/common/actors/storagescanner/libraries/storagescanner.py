@@ -1,11 +1,12 @@
 import functools
+import json
 import os
 import subprocess
 
 import pyudev
 
 from leapp import reporting
-from leapp.libraries.stdlib import api
+from leapp.libraries.stdlib import api, CalledProcessError, run
 from leapp.models import (
     FstabEntry,
     LsblkEntry,
@@ -168,41 +169,115 @@ def _get_mount_info(path):
             )
 
 
-def _get_lsblk_info_for_devpath(dev_path):
-    lsblk_cmd = ['lsblk', '-nr', '--output', 'NAME,KNAME,SIZE', dev_path]
-    lsblk_info_for_devpath = next(_get_cmd_output(lsblk_cmd, ' ', 3), None)
+def _normalize_lsblk_value(device, column):
+    """
+    Read the value of the given lsblk column, normalized to a string.
 
-    return lsblk_info_for_devpath
+    Different versions of lsblk report the values with slight differences: columns without
+    any value are printed as null and booleans are printed either as JSON booleans or as
+    '0'/'1' strings. The value is therefore normalized, so that it is always returned as
+    a string ('' when the column has no value, '1'/'0' for booleans).
+
+    :param device: Block device as reported by lsblk (one item of the "blockdevices" list).
+    :type device: Dict
+    :param column: Name of the lsblk column to read (e.g. "mountpoint").
+    :type column: str
+    :returns: Normalized value of the column, or an empty string when the column has no value.
+    :rtype: str
+    """
+    value = device.get(column)
+    if value is None:
+        # lsblk prints columns without any value (e.g. MOUNTPOINT of an unmounted device) as null
+        return ''
+    if isinstance(value, bool):
+        # Depending on the version of the installed util-linux package, boolean columns (RM, RO)
+        # are printed either as JSON booleans or as '0'/'1' strings
+        return '1' if value else '0'
+    return str(value)
+
+
+def _get_lsblk_devices(cmd):
+    """
+    Run the given lsblk command and return the block devices it reports.
+
+    :param cmd: lsblk command to run, including its arguments.
+    :type cmd: List[str]
+    :returns: Block devices reported under the "blockdevices" key, or None when the command
+              failed or its output could not be parsed as JSON.
+    :rtype: Optional[List[Dict]]
+    """
+    try:
+        output = run(cmd)['stdout']
+    except (OSError, CalledProcessError):
+        api.current_logger().debug("Executing '%s' failed", ' '.join(cmd), exc_info=True)
+        return None
+
+    try:
+        return json.loads(output)['blockdevices']
+    except (ValueError, KeyError, TypeError):
+        api.current_logger().error("Could not parse the JSON output of the '%s' command.", ' '.join(cmd))
+        return None
+
+
+def _iter_lsblk_devices(devices):
+    """
+    Iterate over the given lsblk devices and their children in the order lsblk reports them.
+
+    :param devices: Block devices as reported by lsblk, or None.
+    :type devices: Optional[List[Dict]]
+    :returns: Devices and their children in the order lsblk reports them.
+    :rtype: Iterator[Dict]
+    """
+    for device in devices or []:
+        yield device
+        # Without the --raw option, lsblk reports nested devices (e.g. partitions) under the 'children' key
+        children = device.get('children')
+        yield from _iter_lsblk_devices(children)
+
+
+def _get_lsblk_info_for_devpath(dev_path):
+    """
+    Collect the lsblk info (name, kname, size) of the device accessible under the given path.
+
+    :param dev_path: Path of the device to inspect (e.g. /dev/sda1).
+    :type dev_path: str
+    :returns: Info of the device as reported by lsblk, or None when it cannot be collected.
+    :rtype: Optional[Dict]
+    """
+    lsblk_cmd = ['lsblk', '--json', '--output', 'NAME,KNAME,SIZE', dev_path]
+    devices = _get_lsblk_devices(lsblk_cmd)
+    return devices[0] if devices else None
 
 
 @aslist
 def _get_lsblk_info():
     """ Collect storage info from lsblk command """
-    cmd = ['lsblk', '-pbnr', '--output', 'NAME,MAJ:MIN,RM,SIZE,RO,TYPE,MOUNTPOINT,PKNAME']
-    for entry in _get_cmd_output(cmd, ' ', 8):
-        dev_path, maj_min, rm, bsize, ro, tp, mountpoint, parent_path = entry
+    cmd = ['lsblk', '-pb', '--json', '--output', 'NAME,MAJ:MIN,RM,SIZE,RO,TYPE,MOUNTPOINT,PKNAME']
+    lsblk_devices = _get_lsblk_devices(cmd)
+    for device in _iter_lsblk_devices(lsblk_devices):
+        dev_path = _normalize_lsblk_value(device, 'name')
 
-        lsblk_info_for_devpath = _get_lsblk_info_for_devpath(dev_path)
-        if not lsblk_info_for_devpath:
+        dev_info = _get_lsblk_info_for_devpath(dev_path)
+        if not dev_info:
             return
-        name, kname, size = lsblk_info_for_devpath
 
+        parent_path = _normalize_lsblk_value(device, 'pkname')
         parent_name = ""
         if parent_path:
             parent_info = _get_lsblk_info_for_devpath(parent_path)
             if parent_info:
-                parent_name, _, _ = parent_info
+                parent_name = _normalize_lsblk_value(parent_info, 'name')
 
         yield LsblkEntry(
-            name=name,
-            kname=kname,
-            maj_min=maj_min,
-            rm=rm,
-            size=size,
-            bsize=int(bsize),
-            ro=ro,
-            tp=tp,
-            mountpoint=mountpoint,
+            name=_normalize_lsblk_value(dev_info, 'name'),
+            kname=_normalize_lsblk_value(dev_info, 'kname'),
+            maj_min=_normalize_lsblk_value(device, 'maj:min'),
+            rm=_normalize_lsblk_value(device, 'rm'),
+            size=_normalize_lsblk_value(dev_info, 'size'),
+            bsize=int(_normalize_lsblk_value(device, 'size')),
+            ro=_normalize_lsblk_value(device, 'ro'),
+            tp=_normalize_lsblk_value(device, 'type'),
+            mountpoint=_normalize_lsblk_value(device, 'mountpoint'),
             parent_name=parent_name,
             parent_path=parent_path)
 
