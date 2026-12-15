@@ -7,6 +7,7 @@ from leapp.exceptions import StopActorExecutionError
 from leapp.libraries.actor import upgradeinitramfsgenerator
 from leapp.libraries.common.config import architecture
 from leapp.libraries.common.testutils import CurrentActorMocked, logger_mocked, produce_mocked
+from leapp.libraries.stdlib import CalledProcessError
 from leapp.utils.deprecation import suppress_deprecation
 
 from leapp.models import (  # isort:skip
@@ -19,8 +20,11 @@ from leapp.models import (  # isort:skip
     CopyFile,
     DracutModule,
     KernelModule,
+    LsblkEntry,
     MDArray,
+    MultipathInfo,
     RAIDInfo,
+    StorageInfo,
     TargetUserSpaceUpgradeTasks,
     UpgradeInitramfsTasks,
 )
@@ -568,6 +572,27 @@ def test_prepare_boot_files_for_livemode(monkeypatch):
     assert boot_content.kernel_hmac_path == '/boot/.vmlinuz-upgrade.x86_64.hmac'
 
 
+def test_generate_livemode_initramfs_enables_multipath_module(monkeypatch):
+    """ The multipath dracut module must be added to the dracut command explicitly. """
+    context = MockedContext()
+
+    monkeypatch.setattr(upgradeinitramfsgenerator, 'get_target_major_version', lambda: '10')
+    monkeypatch.setattr(upgradeinitramfsgenerator, 'collect_initramfs_includes',
+                        lambda: upgradeinitramfsgenerator.InitramfsIncludes(files=[], dracut_modules=[],
+                                                                            kernel_modules=[]))
+    monkeypatch.setattr(upgradeinitramfsgenerator, 'copy_dracut_modules', lambda *args, **kwargs: None)
+    monkeypatch.setattr(upgradeinitramfsgenerator, 'copy_kernel_modules', lambda *args, **kwargs: None)
+    monkeypatch.setattr(upgradeinitramfsgenerator, 'handle_lvm_autoactivation_dracut_rules',
+                        lambda *args, **kwargs: None)
+    monkeypatch.setattr(upgradeinitramfsgenerator, 'write_md_uuid_cmdline_conf', lambda *args, **kwargs: None)
+
+    upgradeinitramfsgenerator._generate_livemode_initramfs(context, '/artifacts/initramfs.img', '6.18.3')
+
+    issued_cmd = context.called_call[0][0][0]
+    added_modules = [issued_cmd[i + 1] for i, arg in enumerate(issued_cmd) if arg == '--add']
+    assert added_modules == ['livenet', 'dmsquash-live', 'multipath']
+
+
 def _make_kernel_info(page_size='4k', arch='aarch64'):
     return KernelInfo(
         pkg=RPM(name='kernel-core', arch=arch, version='5.14.0', release='100.el9',
@@ -701,3 +726,180 @@ def test_handle_lvm_autoactivation_dracut_rules_emptied(monkeypatch):
 
     rules_file = upgradeinitramfsgenerator.LVM_DRACUT_RULES_FILE
     assert context.written_files == {rules_file: ''}
+
+
+def _lsblk(name, tp, uuid='', parent_name='', parent_path='', kname='', multipath_paths=None):
+    return LsblkEntry(
+        name=name,
+        kname=kname or name,
+        maj_min='0:0',
+        rm='0',
+        size='10G',
+        bsize=10 * (1 << 30),
+        ro='0',
+        tp=tp,
+        mountpoint='',
+        parent_name=parent_name,
+        parent_path=parent_path,
+        uuid=uuid,
+        multipath_paths=multipath_paths or [],
+    )
+
+
+@pytest.mark.parametrize('lsblk_entries,expected_disks', [
+    # No block devices at all
+    ([], []),
+    # Single disk with a unique partition UUID -> nothing to do
+    (
+        [
+            _lsblk('sda', 'disk'),
+            _lsblk('sda1', 'part', uuid='uuid-1', parent_name='sda', parent_path='/dev/sda'),
+        ],
+        [],
+    ),
+    # Two paths to the same LUN -> both paths collected, each reported by every device on them
+    (
+        [
+            _lsblk('sda', 'disk', multipath_paths=['/dev/sda', '/dev/sdb']),
+            _lsblk('sda1', 'part', uuid='shared-uuid', parent_name='sda', parent_path='/dev/sda',
+                   multipath_paths=['/dev/sda', '/dev/sdb']),
+            _lsblk('sdb', 'disk', multipath_paths=['/dev/sda', '/dev/sdb']),
+            _lsblk('sdb1', 'part', uuid='shared-uuid', parent_name='sdb', parent_path='/dev/sdb',
+                   multipath_paths=['/dev/sda', '/dev/sdb']),
+        ],
+        ['/dev/sda', '/dev/sdb'],
+    ),
+    # Whole-disk filesystem shared across two paths
+    (
+        [
+            _lsblk('sda', 'disk', uuid='shared-uuid', multipath_paths=['/dev/sda', '/dev/sdb']),
+            _lsblk('sdb', 'disk', uuid='shared-uuid', multipath_paths=['/dev/sda', '/dev/sdb']),
+        ],
+        ['/dev/sda', '/dev/sdb'],
+    ),
+    # Device mapper disks: the device nodes are addressed by the kernel name (kname), which
+    # is the stable device node, and not by the user friendly name
+    (
+        [
+            _lsblk('mpatha', 'disk', uuid='shared-uuid', kname='dm-1',
+                   multipath_paths=['/dev/dm-1', '/dev/dm-2']),
+            _lsblk('mpathb', 'disk', uuid='shared-uuid', kname='dm-2',
+                   multipath_paths=['/dev/dm-1', '/dev/dm-2']),
+        ],
+        ['/dev/dm-1', '/dev/dm-2'],
+    ),
+])
+def test_get_disks_with_multiple_paths(lsblk_entries, expected_disks):
+    assert upgradeinitramfsgenerator.get_disks_with_multiple_paths(lsblk_entries) == expected_disks
+
+
+def test_setup_multipath_no_storage_info(monkeypatch):
+    context = MockedContext()
+    monkeypatch.setattr(upgradeinitramfsgenerator.api, 'current_actor', CurrentActorMocked(msgs=[]))
+    monkeypatch.setattr(upgradeinitramfsgenerator.api, 'current_logger', logger_mocked())
+
+    upgradeinitramfsgenerator.setup_multipath_for_disks_with_multiple_paths(context)
+
+    assert not context.called_call
+
+
+def test_setup_multipath_no_duplicate_paths(monkeypatch):
+    context = MockedContext()
+    storage_info = StorageInfo(lsblk=[
+        _lsblk('sda', 'disk'),
+        _lsblk('sda1', 'part', uuid='uuid-1', parent_name='sda', parent_path='/dev/sda'),
+    ])
+    monkeypatch.setattr(upgradeinitramfsgenerator.api, 'current_actor', CurrentActorMocked(msgs=[storage_info]))
+    monkeypatch.setattr(upgradeinitramfsgenerator.api, 'current_logger', logger_mocked())
+
+    upgradeinitramfsgenerator.setup_multipath_for_disks_with_multiple_paths(context)
+
+    assert not context.called_call
+
+
+def test_setup_multipath_assembles_disks(monkeypatch):
+    context = MockedContext()
+    storage_info = StorageInfo(lsblk=[
+        _lsblk('sda', 'disk', multipath_paths=['/dev/sda', '/dev/sdb']),
+        _lsblk('sda1', 'part', uuid='shared-uuid', parent_name='sda', parent_path='/dev/sda',
+               multipath_paths=['/dev/sda', '/dev/sdb']),
+        _lsblk('sdb', 'disk', multipath_paths=['/dev/sda', '/dev/sdb']),
+        _lsblk('sdb1', 'part', uuid='shared-uuid', parent_name='sdb', parent_path='/dev/sdb',
+               multipath_paths=['/dev/sda', '/dev/sdb']),
+    ])
+    monkeypatch.setattr(upgradeinitramfsgenerator.api, 'current_actor', CurrentActorMocked(msgs=[storage_info]))
+    monkeypatch.setattr(upgradeinitramfsgenerator.api, 'current_logger', logger_mocked())
+
+    upgradeinitramfsgenerator.setup_multipath_for_disks_with_multiple_paths(context)
+
+    issued_cmds = [call_args[0][0] for call_args in context.called_call]
+    assert issued_cmds == [
+        ['mpathconf', '--enable', '--with_module', 'n', '--find_multipaths', 'y'],
+    ]
+
+
+def test_setup_multipath_skipped_when_source_uses_multipath(monkeypatch):
+    context = MockedContext()
+    storage_info = StorageInfo(lsblk=[
+        _lsblk('sda', 'disk', multipath_paths=['/dev/sda', '/dev/sdb']),
+        _lsblk('sda1', 'part', uuid='shared-uuid', parent_name='sda', parent_path='/dev/sda',
+               multipath_paths=['/dev/sda', '/dev/sdb']),
+        _lsblk('sdb', 'disk', multipath_paths=['/dev/sda', '/dev/sdb']),
+        _lsblk('sdb1', 'part', uuid='shared-uuid', parent_name='sdb', parent_path='/dev/sdb',
+               multipath_paths=['/dev/sda', '/dev/sdb']),
+    ])
+    multipath_info = MultipathInfo(is_configured=True)
+    monkeypatch.setattr(
+        upgradeinitramfsgenerator.api,
+        'current_actor',
+        CurrentActorMocked(msgs=[storage_info, multipath_info]),
+    )
+    monkeypatch.setattr(upgradeinitramfsgenerator.api, 'current_logger', logger_mocked())
+
+    upgradeinitramfsgenerator.setup_multipath_for_disks_with_multiple_paths(context)
+
+    assert not context.called_call
+
+
+def test_setup_multipath_runs_when_source_multipath_not_configured(monkeypatch):
+    context = MockedContext()
+    storage_info = StorageInfo(lsblk=[
+        _lsblk('sda', 'disk', multipath_paths=['/dev/sda', '/dev/sdb']),
+        _lsblk('sda1', 'part', uuid='shared-uuid', parent_name='sda', parent_path='/dev/sda',
+               multipath_paths=['/dev/sda', '/dev/sdb']),
+        _lsblk('sdb', 'disk', multipath_paths=['/dev/sda', '/dev/sdb']),
+        _lsblk('sdb1', 'part', uuid='shared-uuid', parent_name='sdb', parent_path='/dev/sdb',
+               multipath_paths=['/dev/sda', '/dev/sdb']),
+    ])
+    multipath_info = MultipathInfo(is_configured=False)
+    monkeypatch.setattr(
+        upgradeinitramfsgenerator.api,
+        'current_actor',
+        CurrentActorMocked(msgs=[storage_info, multipath_info]),
+    )
+    monkeypatch.setattr(upgradeinitramfsgenerator.api, 'current_logger', logger_mocked())
+
+    upgradeinitramfsgenerator.setup_multipath_for_disks_with_multiple_paths(context)
+
+    issued_cmds = [call_args[0][0] for call_args in context.called_call]
+    assert issued_cmds == [
+        ['mpathconf', '--enable', '--with_module', 'n', '--find_multipaths', 'y'],
+    ]
+
+
+def test_setup_multipath_command_failure(monkeypatch):
+    context = MockedContext()
+    storage_info = StorageInfo(lsblk=[
+        _lsblk('sda', 'disk', uuid='shared-uuid', multipath_paths=['/dev/sda', '/dev/sdb']),
+        _lsblk('sdb', 'disk', uuid='shared-uuid', multipath_paths=['/dev/sda', '/dev/sdb']),
+    ])
+    monkeypatch.setattr(upgradeinitramfsgenerator.api, 'current_actor', CurrentActorMocked(msgs=[storage_info]))
+    monkeypatch.setattr(upgradeinitramfsgenerator.api, 'current_logger', logger_mocked())
+
+    def failing_call(*args, **kwargs):
+        raise CalledProcessError('mpathconf failed', ['mpathconf'], 'result')
+
+    context.call = failing_call
+
+    with pytest.raises(StopActorExecutionError, match='Failed to set up multipath'):
+        upgradeinitramfsgenerator.setup_multipath_for_disks_with_multiple_paths(context)
