@@ -1,6 +1,7 @@
 import functools
 import os
 
+import pytest
 import pyudev
 
 from leapp import reporting
@@ -363,6 +364,32 @@ def test_get_lsblk_info(monkeypatch):
                             'uuid': 'uuid-sdb1'
                         }
                     ]
+                },
+                # /dev/sdb and /dev/sdc are two paths to the same physical disk: the filesystem
+                # on their first partitions exposes the same UUID on both paths
+                {
+                    'name': '/dev/sdc',
+                    'maj:min': '8:32',
+                    'rm': False,
+                    'size': 20 * bytes_per_gb,
+                    'ro': False,
+                    'type': 'disk',
+                    'mountpoint': None,
+                    'pkname': None,
+                    'uuid': None,
+                    'children': [
+                        {
+                            'name': '/dev/sdc1',
+                            'maj:min': '8:33',
+                            'rm': False,
+                            'size': 10 * bytes_per_gb,
+                            'ro': False,
+                            'type': 'part',
+                            'mountpoint': None,
+                            'pkname': '/dev/sdc',
+                            'uuid': 'uuid-sdb1'
+                        }
+                    ]
                 }
             ]
         if cmd[:4] == ['lsblk', '--json', '--output', 'NAME,KNAME,SIZE']:
@@ -382,6 +409,8 @@ def test_get_lsblk_info(monkeypatch):
                 '/dev/nvme0n1': {'name': 'nvme0n1', 'kname': 'nvme0n1', 'size': '40G'},
                 '/dev/sdb': {'name': 'sdb', 'kname': 'sdb', 'size': '20G'},
                 '/dev/sdb1': {'name': 'sdb1', 'kname': 'sdb1', 'size': '10G'},
+                '/dev/sdc': {'name': 'sdc', 'kname': 'sdc', 'size': '20G'},
+                '/dev/sdc1': {'name': 'sdc1', 'kname': 'sdc1', 'size': '10G'},
             }
             dev_path = cmd[4]
             if dev_path not in devices_per_dev_path:
@@ -495,7 +524,8 @@ def test_get_lsblk_info(monkeypatch):
             mountpoint='',
             parent_name='',
             parent_path='',
-            uuid=''),
+            uuid='',
+            multipath_paths=['/dev/sdb', '/dev/sdc']),
         LsblkEntry(
             name='sdb1',
             kname='sdb1',
@@ -508,7 +538,36 @@ def test_get_lsblk_info(monkeypatch):
             mountpoint='/mnt/directory with whitespaces',
             parent_name='sdb',
             parent_path='/dev/sdb',
-            uuid='uuid-sdb1'),
+            uuid='uuid-sdb1',
+            multipath_paths=['/dev/sdb', '/dev/sdc']),
+        LsblkEntry(
+            name='sdc',
+            kname='sdc',
+            maj_min='8:32',
+            rm='0',
+            size='20G',
+            bsize=20 * bytes_per_gb,
+            ro='0',
+            tp='disk',
+            mountpoint='',
+            parent_name='',
+            parent_path='',
+            uuid='',
+            multipath_paths=['/dev/sdb', '/dev/sdc']),
+        LsblkEntry(
+            name='sdc1',
+            kname='sdc1',
+            maj_min='8:33',
+            rm='0',
+            size='10G',
+            bsize=10 * bytes_per_gb,
+            ro='0',
+            tp='part',
+            mountpoint='',
+            parent_name='sdc',
+            parent_path='/dev/sdc',
+            uuid='uuid-sdb1',
+            multipath_paths=['/dev/sdb', '/dev/sdc']),
         ]
 
     actual = storagescanner._get_lsblk_info()
@@ -590,6 +649,188 @@ def test_get_lsblk_info_with_string_json_values(monkeypatch):
 
     actual = storagescanner._get_lsblk_info()
     assert expected == actual
+
+
+def _lsblk_device(name, tp, uuid='', children=None):
+    """ Create a minimal block device as reported by lsblk in its JSON output. """
+    device = {'name': name, 'type': tp, 'uuid': uuid or None}
+    if children is not None:
+        device['children'] = children
+    return device
+
+
+def _mock_kname_lookups(monkeypatch, knames=None):
+    """ Mock the per-device lsblk calls resolving the kernel names of the given devices. """
+    knames = knames or {}
+
+    def get_lsblk_devices_mocked(cmd):
+        if cmd[:4] != ['lsblk', '--json', '--output', 'NAME,KNAME,SIZE']:
+            raise ValueError('Attempting to call unexpected command: {}'.format(cmd))
+        kname = knames.get(cmd[4], os.path.basename(cmd[4]))
+        return [{'name': kname, 'kname': kname, 'size': '42G'}]
+
+    monkeypatch.setattr(storagescanner, '_get_lsblk_devices', get_lsblk_devices_mocked)
+
+
+_KNAMES_OF_DM_DEVICES = {
+    '/dev/mapper/mpatha': 'dm-1',
+    '/dev/mapper/mpathb': 'dm-2',
+}
+
+
+@pytest.mark.parametrize('devices,expected_multipath_paths', [
+    # No block devices at all
+    ([], {}),
+    # Single disk with unique partition UUIDs -> nothing to do
+    (
+        [
+            _lsblk_device('/dev/sda', 'disk', children=[
+                _lsblk_device('/dev/sda1', 'part', uuid='uuid-1'),
+                _lsblk_device('/dev/sda2', 'part', uuid='uuid-2'),
+            ]),
+        ],
+        {},
+    ),
+    # Two paths to the same disk: sda1 and sdb1 share a UUID -> every device located on
+    # one of the paths reports the paths of both disks
+    (
+        [
+            _lsblk_device('/dev/sda', 'disk', children=[
+                _lsblk_device('/dev/sda1', 'part', uuid='shared-uuid'),
+            ]),
+            _lsblk_device('/dev/sdb', 'disk', children=[
+                _lsblk_device('/dev/sdb1', 'part', uuid='shared-uuid'),
+            ]),
+        ],
+        {
+            '/dev/sda': ['/dev/sda', '/dev/sdb'],
+            '/dev/sda1': ['/dev/sda', '/dev/sdb'],
+            '/dev/sdb': ['/dev/sda', '/dev/sdb'],
+            '/dev/sdb1': ['/dev/sda', '/dev/sdb'],
+        },
+    ),
+    # Empty UUIDs must never be treated as duplicates
+    (
+        [
+            _lsblk_device('/dev/sda', 'disk', children=[
+                _lsblk_device('/dev/sda1', 'part', uuid=''),
+            ]),
+            _lsblk_device('/dev/sdb', 'disk', children=[
+                _lsblk_device('/dev/sdb1', 'part', uuid=''),
+            ]),
+        ],
+        {},
+    ),
+    # Whole-disk filesystem shared across two paths
+    (
+        [
+            _lsblk_device('/dev/sda', 'disk', uuid='shared-uuid'),
+            _lsblk_device('/dev/sdb', 'disk', uuid='shared-uuid'),
+        ],
+        {
+            '/dev/sda': ['/dev/sda', '/dev/sdb'],
+            '/dev/sdb': ['/dev/sda', '/dev/sdb'],
+        },
+    ),
+    # Device mapper disks: the device nodes are addressed by the kernel name (kname), which
+    # is the stable device node, and not by the user friendly name
+    (
+        [
+            _lsblk_device('/dev/mapper/mpatha', 'disk', uuid='shared-uuid'),
+            _lsblk_device('/dev/mapper/mpathb', 'disk', uuid='shared-uuid'),
+        ],
+        {
+            '/dev/mapper/mpatha': ['/dev/dm-1', '/dev/dm-2'],
+            '/dev/mapper/mpathb': ['/dev/dm-1', '/dev/dm-2'],
+        },
+    ),
+    # Three paths to the same disk
+    (
+        [
+            _lsblk_device('/dev/sda', 'disk', children=[
+                _lsblk_device('/dev/sda1', 'part', uuid='shared-uuid'),
+            ]),
+            _lsblk_device('/dev/sdb', 'disk', children=[
+                _lsblk_device('/dev/sdb1', 'part', uuid='shared-uuid'),
+            ]),
+            _lsblk_device('/dev/sdc', 'disk', children=[
+                _lsblk_device('/dev/sdc1', 'part', uuid='shared-uuid'),
+            ]),
+        ],
+        {
+            '/dev/sda': ['/dev/sda', '/dev/sdb', '/dev/sdc'],
+            '/dev/sda1': ['/dev/sda', '/dev/sdb', '/dev/sdc'],
+            '/dev/sdb': ['/dev/sda', '/dev/sdb', '/dev/sdc'],
+            '/dev/sdb1': ['/dev/sda', '/dev/sdb', '/dev/sdc'],
+            '/dev/sdc': ['/dev/sda', '/dev/sdb', '/dev/sdc'],
+            '/dev/sdc1': ['/dev/sda', '/dev/sdb', '/dev/sdc'],
+        },
+    ),
+    # A device that is not located on any disk (e.g. a standalone LVM volume) cannot be
+    # attributed to a disk, so the UUID it shares with a device on another disk does not
+    # make that disk reachable through multiple paths
+    (
+        [
+            _lsblk_device('/dev/mapper/vg-lv', 'lvm', uuid='shared-uuid'),
+            _lsblk_device('/dev/sdb', 'disk', children=[
+                _lsblk_device('/dev/sdb1', 'part', uuid='shared-uuid'),
+            ]),
+        ],
+        {},
+    ),
+    # Already assembled multipath: the paths (sda, sdb) are nested under the multipath
+    # device, which is not a disk itself. The devices on the paths share the UUID with the
+    # multipath partition, but only the paths are reported.
+    (
+        [
+            _lsblk_device('/dev/mapper/mpatha', 'multipath', children=[
+                _lsblk_device('/dev/mapper/mpatha1', 'part', uuid='shared-uuid'),
+                _lsblk_device('/dev/sda', 'disk', children=[
+                    _lsblk_device('/dev/sda1', 'part', uuid='shared-uuid'),
+                ]),
+                _lsblk_device('/dev/sdb', 'disk', children=[
+                    _lsblk_device('/dev/sdb1', 'part', uuid='shared-uuid'),
+                ]),
+            ]),
+        ],
+        {
+            '/dev/sda': ['/dev/sda', '/dev/sdb'],
+            '/dev/sda1': ['/dev/sda', '/dev/sdb'],
+            '/dev/sdb': ['/dev/sda', '/dev/sdb'],
+            '/dev/sdb1': ['/dev/sda', '/dev/sdb'],
+        },
+    ),
+])
+def test_get_multipath_paths(monkeypatch, devices, expected_multipath_paths):
+    _mock_kname_lookups(monkeypatch, _KNAMES_OF_DM_DEVICES)
+
+    assert storagescanner._get_multipath_paths(devices) == expected_multipath_paths
+
+
+def test_get_multipath_paths_kname_lookup_failure(monkeypatch):
+    """ Fall back to the disk paths reported by lsblk when the kernel names cannot be resolved. """
+
+    def get_lsblk_devices_mocked(cmd):
+        return []
+
+    monkeypatch.setattr(storagescanner, '_get_lsblk_devices', get_lsblk_devices_mocked)
+
+    devices = [
+        _lsblk_device('/dev/sda', 'disk', children=[
+            _lsblk_device('/dev/sda1', 'part', uuid='shared-uuid'),
+        ]),
+        _lsblk_device('/dev/sdb', 'disk', children=[
+            _lsblk_device('/dev/sdb1', 'part', uuid='shared-uuid'),
+        ]),
+    ]
+    expected_multipath_paths = {
+        '/dev/sda': ['/dev/sda', '/dev/sdb'],
+        '/dev/sda1': ['/dev/sda', '/dev/sdb'],
+        '/dev/sdb': ['/dev/sda', '/dev/sdb'],
+        '/dev/sdb1': ['/dev/sda', '/dev/sdb'],
+    }
+
+    assert storagescanner._get_multipath_paths(devices) == expected_multipath_paths
 
 
 def test_get_pvs_info(monkeypatch):

@@ -2,6 +2,7 @@ import functools
 import json
 import os
 import subprocess
+from collections import defaultdict
 
 import pyudev
 
@@ -235,6 +236,31 @@ def _iter_lsblk_devices(devices):
         yield from _iter_lsblk_devices(children)
 
 
+def _iter_lsblk_devices_with_parent_disk(devices, parent_disk=None):
+    """
+    Iterate over the given lsblk devices and their children along with the disk they are located on.
+
+    The disk a device is located on is the closest ancestor of the device (or the device itself)
+    whose type is 'disk', as encoded in the tree lsblk reports. Devices that are not located on
+    any disk (e.g. standalone LVM volumes) are reported with None.
+
+    :param devices: Block devices as reported by lsblk, or None.
+    :type devices: Optional[List[Dict]]
+    :param parent_disk: Path of the disk the parent device is located on, or None.
+    :type parent_disk: Optional[str]
+    :returns: Devices and their children in the order lsblk reports them, along with the path of
+              the disk they are located on (or None).
+    :rtype: Iterator[Tuple[Dict, Optional[str]]]
+    """
+    for device in devices or []:
+        disk = (_normalize_lsblk_value(device, 'name')
+                if _normalize_lsblk_value(device, 'type') == 'disk' else parent_disk)
+        yield device, disk
+        # Without the --raw option, lsblk reports nested devices (e.g. partitions) under the 'children' key
+        children = device.get('children')
+        yield from _iter_lsblk_devices_with_parent_disk(children, disk)
+
+
 def _get_lsblk_info_for_devpath(dev_path):
     """
     Collect the lsblk info (name, kname, size) of the device accessible under the given path.
@@ -249,11 +275,79 @@ def _get_lsblk_info_for_devpath(dev_path):
     return devices[0] if devices else None
 
 
+def _get_disk_node_path(disk_path):
+    """
+    Get the path of the device node of the disk accessible under the given path.
+
+    Device nodes are addressed by the kernel name (e.g. /dev/dm-1), which is more stable than
+    the user friendly name lsblk reports (e.g. /dev/mapper/mpatha).
+
+    :param disk_path: Path of the disk as reported by lsblk (e.g. /dev/sda).
+    :type disk_path: str
+    :returns: Path of the device node addressed by the kernel name, falling back to the given
+              path when the kernel name cannot be determined.
+    :rtype: str
+    """
+    dev_info = _get_lsblk_info_for_devpath(disk_path)
+    kname = _normalize_lsblk_value(dev_info, 'kname') if dev_info else ''
+    return '/dev/{}'.format(kname) if kname else disk_path
+
+
+def _get_multipath_paths(devices):
+    """
+    Map block devices to the paths of disks that are reachable through multiple paths.
+
+    When a disk is reachable through multiple paths (without multipath being set up), the same
+    filesystem UUID is exposed by block devices located on several disks (e.g. /dev/sda1 and
+    /dev/sdb1 share a UUID because /dev/sda and /dev/sdb are two paths to the same disk). Such
+    disks have to be assembled into a multipath device during the upgrade boot, otherwise
+    mounting the storage fails due to multiple block devices exposing the same UUID.
+
+    :param devices: Block devices as reported by lsblk (the "blockdevices" list), or None.
+    :type devices: Optional[List[Dict]]
+    :returns: Mapping of device paths (e.g. /dev/sda1) to the sorted paths of all disks leading
+              to the same physical disk as the device. Devices that are not located on a disk
+              reachable through multiple paths are not present in the mapping.
+    :rtype: Dict[str, List[str]]
+    """
+    disks_of_device = {}  # Maps a device (/dev/sda2) to its disk (/dev/sda)
+    disks_exposing_uuid = defaultdict(set)  # Maps a filesystem UUID to the disks exposing it
+    for device, disk in _iter_lsblk_devices_with_parent_disk(devices):
+        dev_path = _normalize_lsblk_value(device, 'name')
+        disks_of_device[dev_path] = disk
+
+        uuid = _normalize_lsblk_value(device, 'uuid')
+        if uuid and disk:
+            disks_exposing_uuid[uuid].add(disk)
+
+    # Disks exposing the same filesystem UUID are paths leading to the same physical disk:
+    # maps a disk (/dev/sda) to all disks that are paths to the same physical disk (/dev/sda, /dev/sdb)
+    paths_of_disk = defaultdict(set)
+    for disks in disks_exposing_uuid.values():
+        if len(disks) > 1:
+            for disk in disks:
+                paths_of_disk[disk].update(disks)
+
+    if not paths_of_disk:
+        return {}
+
+    # Maps a disk as lsblk reports it (/dev/mapper/mpatha) to its device node (/dev/dm-1)
+    node_paths = {disk: _get_disk_node_path(disk) for disk in paths_of_disk}
+
+    # Maps a device (/dev/sda2) to the sorted paths to its physical disk
+    multipath_paths = {}
+    for dev_path, disk in disks_of_device.items():
+        if disk in paths_of_disk:
+            multipath_paths[dev_path] = sorted(node_paths[path] for path in paths_of_disk[disk])
+    return multipath_paths
+
+
 @aslist
 def _get_lsblk_info():
     """ Collect storage info from lsblk command """
     cmd = ['lsblk', '-pb', '--json', '--output', 'NAME,MAJ:MIN,RM,SIZE,RO,TYPE,MOUNTPOINT,PKNAME,UUID']
     lsblk_devices = _get_lsblk_devices(cmd)
+    multipath_paths = _get_multipath_paths(lsblk_devices)
     for device in _iter_lsblk_devices(lsblk_devices):
         dev_path = _normalize_lsblk_value(device, 'name')
 
@@ -280,7 +374,8 @@ def _get_lsblk_info():
             mountpoint=_normalize_lsblk_value(device, 'mountpoint'),
             parent_name=parent_name,
             parent_path=parent_path,
-            uuid=_normalize_lsblk_value(device, 'uuid'))
+            uuid=_normalize_lsblk_value(device, 'uuid'),
+            multipath_paths=multipath_paths.get(dev_path, []))
 
 
 @aslist
