@@ -46,6 +46,16 @@ class LsblkEntry(Model):
     parent_name = fields.String()
     parent_path = fields.String()
     uuid = fields.String()
+    multipath_paths = fields.List(fields.String(), default=[])
+    """
+    Paths of all disks that are paths to the same physical disk as the disk this device is
+    located on (e.g. ['/dev/sda', '/dev/sdb']), including the path of that disk itself.
+
+    The paths are reported when several block devices expose the same filesystem UUID, which
+    means the underlying disk is reachable through multiple paths. Such disks are assembled
+    into a multipath device during the upgrade boot. Empty when the device is located on a
+    disk reachable through a single path only (or on no disk at all).
+    """
 
 
 class PvsEntry(Model):
