@@ -95,7 +95,7 @@ class SetupPasswordlessRoot(Config):
     section = LIVEMODE_CONFIG_SECTION
     name = "setup_passwordless_root"
     type_ = fields.Boolean()
-    default = False
+    default = True
     description = """
         If set to True, the root account of the squashfs image will have empty password. Use with caution.
     """
