@@ -1,5 +1,4 @@
 import errno
-import grp
 import os
 import os.path
 
@@ -472,16 +471,23 @@ def setup_sshd(context, authorized_keys):
 
             if key in public:
                 access_rights = 0o644
-                group = 'root'
+                group = 0
             else:
-                access_rights = 0o640
-                group = 'ssh_keys'
+                if get_target_major_version() == '9':
+                    # NOTE(pstodulk): On RHEL 9, the ssh_keys group is standardized
+                    access_rights = 0o640
+                    group = 101
+                else:
+                    # NOTE(pstodulk): the ssh_keys group is dropped on RHEL 10+
+                    # private keys must be rw- --- --- root:root
+                    access_rights = 0o600
+                    group = 0
 
             context.copy_to(key_path, system_ssh_config_dir)
 
             key_guest_path = context.full_path(key_path)
             os.chmod(key_guest_path, access_rights)
-            os.chown(key_guest_path, uid=0, gid=grp.getgrnam(group).gr_gid)
+            os.chown(key_guest_path, uid=0, gid=group)
     except OSError as error:
         api.current_logger().error('Failed to set up SSH keys from system\'s default location. Error: %s', error)
         raise StopActorExecutionError(

@@ -1,6 +1,5 @@
 import enum
 import functools
-import grp
 import os
 from collections import namedtuple
 
@@ -233,7 +232,16 @@ def test_setup_console(monkeypatch):
     assert not error_str, error_str
 
 
-def test_setup_sshd(monkeypatch):
+@pytest.mark.parametrize(
+    ('dst_ver', 'private_rights', 'private_gid'),
+    (
+        # RHEL 9: private keys are rw- r-- --- root:ssh_keys (ssh_keys has the fixed gid 101)
+        ('9.6', 0o640, 101),
+        # RHEL 10+: the ssh_keys group is dropped, private keys are rw- --- --- root:root
+        ('10.0', 0o600, 0),
+    )
+)
+def test_setup_sshd(monkeypatch, dst_ver, private_rights, private_gid):
     """
 
     Test whether the sshd is set up correctly.
@@ -244,7 +252,7 @@ def test_setup_sshd(monkeypatch):
     2) copying the given config.setup_opensshd_with_auth_keys into /root/.ssh/authorized_keys with correct rights
     3) sshd is enabled
     """
-    mocked_actor = CurrentActorMocked()
+    mocked_actor = CurrentActorMocked(dst_ver=dst_ver)
     monkeypatch.setattr(api, 'current_actor', mocked_actor)
 
     actual_trace = []
@@ -280,18 +288,11 @@ def test_setup_sshd(monkeypatch):
     def symlink_mock(link_target, symlink_location):
         actual_trace.append(Action(type_=ActionType.SYMLINK, args=(link_target, symlink_location)))
 
-    _GroupInfo = namedtuple('GroupInfo', ('gr_gid'))
-    user_groups_table = {
-        'root': _GroupInfo(0),
-        'ssh_keys': _GroupInfo(1)
-    }
-
     monkeypatch.setattr(os.path, 'exists', lambda *args, **kwargs: False)
     monkeypatch.setattr(os, 'chmod', chmod_mock)
     monkeypatch.setattr(os, 'chown', chown_mock)
     monkeypatch.setattr(os, 'symlink', symlink_mock)
     monkeypatch.setattr(os, 'listdir', listdir_mock)
-    monkeypatch.setattr(grp, 'getgrnam', user_groups_table.get)
 
     context_mock = NspawnActionsMock(base_dir='/USERSPACE', action_log=actual_trace)
 
@@ -299,29 +300,29 @@ def test_setup_sshd(monkeypatch):
 
     expected_trace = [
         Action(type_=ActionType.COPY, args=('/etc/ssh/ssh_key_A', '/USERSPACE/etc/ssh')),
-        Action(type_=ActionType.CHMOD, args=('/USERSPACE/etc/ssh/ssh_key_A', 0o640)),
-        Action(type_=ActionType.CHOWN, args=('/USERSPACE/etc/ssh/ssh_key_A', 0, 1)),
+        Action(type_=ActionType.CHMOD, args=('/USERSPACE/etc/ssh/ssh_key_A', private_rights)),
+        Action(type_=ActionType.CHOWN, args=('/USERSPACE/etc/ssh/ssh_key_A', 0, private_gid)),
         Action(type_=ActionType.COPY, args=('/etc/ssh/ssh_key_B', '/USERSPACE/etc/ssh')),
-        Action(type_=ActionType.CHMOD, args=('/USERSPACE/etc/ssh/ssh_key_B', 0o640)),
-        Action(type_=ActionType.CHOWN, args=('/USERSPACE/etc/ssh/ssh_key_B', 0, 1)),
+        Action(type_=ActionType.CHMOD, args=('/USERSPACE/etc/ssh/ssh_key_B', private_rights)),
+        Action(type_=ActionType.CHOWN, args=('/USERSPACE/etc/ssh/ssh_key_B', 0, private_gid)),
         Action(type_=ActionType.COPY, args=('/etc/ssh/ssh_key_A.pub', '/USERSPACE/etc/ssh')),
         Action(type_=ActionType.CHMOD, args=('/USERSPACE/etc/ssh/ssh_key_A.pub', 0o644)),
         Action(type_=ActionType.CHOWN, args=('/USERSPACE/etc/ssh/ssh_key_A.pub', 0, 0)),
         Action(type_=ActionType.COPY, args=('/etc/ssh/ssh_host_ecdsa_key', '/USERSPACE/etc/ssh')),
-        Action(type_=ActionType.CHMOD, args=('/USERSPACE/etc/ssh/ssh_host_ecdsa_key', 0o640)),
-        Action(type_=ActionType.CHOWN, args=('/USERSPACE/etc/ssh/ssh_host_ecdsa_key', 0, 1)),
+        Action(type_=ActionType.CHMOD, args=('/USERSPACE/etc/ssh/ssh_host_ecdsa_key', private_rights)),
+        Action(type_=ActionType.CHOWN, args=('/USERSPACE/etc/ssh/ssh_host_ecdsa_key', 0, private_gid)),
         Action(type_=ActionType.COPY, args=('/etc/ssh/ssh_host_ecdsa_key.pub', '/USERSPACE/etc/ssh')),
         Action(type_=ActionType.CHMOD, args=('/USERSPACE/etc/ssh/ssh_host_ecdsa_key.pub', 0o644)),
         Action(type_=ActionType.CHOWN, args=('/USERSPACE/etc/ssh/ssh_host_ecdsa_key.pub', 0, 0)),
         Action(type_=ActionType.COPY, args=('/etc/ssh/ssh_host_ed25519_key', '/USERSPACE/etc/ssh')),
-        Action(type_=ActionType.CHMOD, args=('/USERSPACE/etc/ssh/ssh_host_ed25519_key', 0o640)),
-        Action(type_=ActionType.CHOWN, args=('/USERSPACE/etc/ssh/ssh_host_ed25519_key', 0, 1)),
+        Action(type_=ActionType.CHMOD, args=('/USERSPACE/etc/ssh/ssh_host_ed25519_key', private_rights)),
+        Action(type_=ActionType.CHOWN, args=('/USERSPACE/etc/ssh/ssh_host_ed25519_key', 0, private_gid)),
         Action(type_=ActionType.COPY, args=('/etc/ssh/ssh_host_ed25519_key.pub', '/USERSPACE/etc/ssh')),
         Action(type_=ActionType.CHMOD, args=('/USERSPACE/etc/ssh/ssh_host_ed25519_key.pub', 0o644)),
         Action(type_=ActionType.CHOWN, args=('/USERSPACE/etc/ssh/ssh_host_ed25519_key.pub', 0, 0)),
         Action(type_=ActionType.COPY, args=('/etc/ssh/ssh_host_rsa_key', '/USERSPACE/etc/ssh')),
-        Action(type_=ActionType.CHMOD, args=('/USERSPACE/etc/ssh/ssh_host_rsa_key', 0o640)),
-        Action(type_=ActionType.CHOWN, args=('/USERSPACE/etc/ssh/ssh_host_rsa_key', 0, 1)),
+        Action(type_=ActionType.CHMOD, args=('/USERSPACE/etc/ssh/ssh_host_rsa_key', private_rights)),
+        Action(type_=ActionType.CHOWN, args=('/USERSPACE/etc/ssh/ssh_host_rsa_key', 0, private_gid)),
         Action(type_=ActionType.COPY, args=('/etc/ssh/ssh_host_rsa_key.pub', '/USERSPACE/etc/ssh')),
         Action(type_=ActionType.CHMOD, args=('/USERSPACE/etc/ssh/ssh_host_rsa_key.pub', 0o644)),
         Action(type_=ActionType.CHOWN, args=('/USERSPACE/etc/ssh/ssh_host_rsa_key.pub', 0, 0)),
