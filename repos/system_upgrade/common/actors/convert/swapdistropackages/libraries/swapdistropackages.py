@@ -53,8 +53,6 @@ _CONFIG = {
 
             "almalinux-release-*",
             "centos-release-*",
-            "elrepo-release",
-            "epel-release",
         },
     },
     ("rocky", "rhel"): {
@@ -71,8 +69,6 @@ _CONFIG = {
 
             "rocky-release-*",
             "centos-release-*",
-            "elrepo-release",
-            "epel-release",
         },
     },
     ("ol", "rhel"): {
