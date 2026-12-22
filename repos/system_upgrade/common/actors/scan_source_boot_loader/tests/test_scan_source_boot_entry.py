@@ -35,6 +35,7 @@ def test_scan_default_source_boot_entry(monkeypatch):
 
     produce_mock = testutils.produce_mocked()
     monkeypatch.setattr(scan_source_boot_entry, 'run', run_mock)
+    monkeypatch.setattr(scan_source_boot_entry, 'has_package', lambda *args, **kwargs: False)
     monkeypatch.setattr(scan_source_boot_entry.api, 'produce', produce_mock)
     monkeypatch.setattr(scan_source_boot_entry.os.path, 'exists', exists_mock)
 
@@ -56,6 +57,29 @@ def test_error_during_grubby_call(monkeypatch):
         assert False, f'Unexpected command: {command}'
 
     monkeypatch.setattr(scan_source_boot_entry, 'run', run_mock)
+    monkeypatch.setattr(scan_source_boot_entry, 'has_package', lambda *args, **kwargs: False)
 
-    with pytest.raises(StopActorExecutionError):
+    with pytest.raises(StopActorExecutionError) as err:
         scan_source_boot_entry.scan_default_source_boot_entry()
+    assert 'Failed to determine default boot entry.' in str(err.value)
+
+
+def test_missing_grubby_raises_controlled_error(monkeypatch):
+    def run_mock(command, split=False):
+        raise FileNotFoundError(2, 'No such file or directory', 'grubby')
+
+    monkeypatch.setattr(scan_source_boot_entry, 'run', run_mock)
+    monkeypatch.setattr(scan_source_boot_entry, 'has_package', lambda *args, **kwargs: False)
+
+    with pytest.raises(StopActorExecutionError) as err:
+        scan_source_boot_entry.scan_default_source_boot_entry()
+    assert 'Failed to determine default boot entry.' in str(err.value)
+
+
+def test_uki_package_inhibits_scan(monkeypatch):
+    monkeypatch.setattr(scan_source_boot_entry, 'has_package', lambda *args, **kwargs: True)
+
+    with pytest.raises(StopActorExecutionError) as err:
+        scan_source_boot_entry.scan_default_source_boot_entry()
+    assert 'Unified Kernel Image' in str(err.value)
+    assert 'kernel-uki-virt' in str(err.value)

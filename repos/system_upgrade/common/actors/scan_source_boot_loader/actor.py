@@ -1,6 +1,6 @@
 from leapp.actors import Actor
 from leapp.libraries.actor import scan_source_boot_entry as scan_source_boot_entry_lib
-from leapp.models import DefaultSourceBootEntry
+from leapp.models import DefaultSourceBootEntry, DistributionSignedRPM
 from leapp.tags import FactsPhaseTag, IPUWorkflowTag
 
 
@@ -10,7 +10,7 @@ class ScanSourceBootEntry(Actor):
     """
 
     name = 'scan_source_boot_entry'
-    consumes = ()
+    consumes = (DistributionSignedRPM,)
     produces = (DefaultSourceBootEntry,)
     tags = (IPUWorkflowTag, FactsPhaseTag)
 
