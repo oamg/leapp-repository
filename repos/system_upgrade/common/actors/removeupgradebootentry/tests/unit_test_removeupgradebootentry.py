@@ -34,8 +34,16 @@ def test_remove_boot_entry(firmware, arch, has_separate_bls_dir, monkeypatch):
         )
         messages.append(workaround_info)
 
+    mount_a_calls = []
+
+    def mount_all_excluding_api_fs_mocked():
+        mount_a_calls.append('mount_all_excluding_api_fs')
+
     monkeypatch.setattr(removeupgradebootentry, 'get_upgrade_kernel_filepath', get_upgrade_kernel_filepath_mocked)
     monkeypatch.setattr(removeupgradebootentry, 'run', run_mocked())
+    monkeypatch.setattr(
+        removeupgradebootentry, 'mount_all_excluding_api_fs', mount_all_excluding_api_fs_mocked
+    )
     monkeypatch.setattr(api, 'current_actor', CurrentActorMocked(arch, msgs=messages))
     monkeypatch.setattr(api, 'current_logger', logger_mocked())
 
@@ -51,9 +59,12 @@ def test_remove_boot_entry(firmware, arch, has_separate_bls_dir, monkeypatch):
         calls += [['/usr/sbin/grubby', '--remove-kernel=/abc']]
         if arch == architecture.ARCH_S390X:
             calls.append(['/usr/sbin/zipl'])
-        calls.append(['/bin/mount', '-a'])
 
     assert removeupgradebootentry.run.args == calls
+    if has_separate_bls_dir:
+        assert mount_a_calls == []
+    else:
+        assert mount_a_calls == ['mount_all_excluding_api_fs']
 
 
 def test_get_upgrade_kernel_filepath(monkeypatch):

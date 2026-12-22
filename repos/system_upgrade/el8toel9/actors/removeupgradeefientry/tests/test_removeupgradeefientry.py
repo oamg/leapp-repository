@@ -73,10 +73,16 @@ def test_remove_upgrade_efi_entry(monkeypatch):
         assert boot_number == '0001'
         run_calls.append('efi.set_bootnext')
 
+    def mount_all_excluding_api_fs_mocked():
+        run_calls.append('mount_all_excluding_api_fs')
+
     monkeypatch.setattr(removeupgradeefientry, 'run', mock_run)
     monkeypatch.setattr(shutil, 'rmtree', rmtree_mocked)
     monkeypatch.setattr(efi, 'remove_boot_entry', remove_boot_entry_mocked)
     monkeypatch.setattr(efi, 'set_bootnext', set_bootnext_mocked)
+    monkeypatch.setattr(
+        removeupgradeefientry, 'mount_all_excluding_api_fs', mount_all_excluding_api_fs_mocked
+    )
 
     removeupgradeefientry.remove_upgrade_efi_entry()
 
@@ -87,5 +93,5 @@ def test_remove_upgrade_efi_entry(monkeypatch):
         ['rm', '-rf', removeupgradeefientry.LEAPP_EFIDIR_CANONICAL_PATH],
         'shutil.rmtree',
         'efi.set_bootnext',
-        ['/bin/mount', '-a'],
+        'mount_all_excluding_api_fs',
     ]
