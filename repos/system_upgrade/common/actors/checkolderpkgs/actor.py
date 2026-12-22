@@ -7,15 +7,16 @@ from leapp.tags import ChecksPhaseTag, IPUWorkflowTag
 
 class CheckOlderReleasePackages(Actor):
     """
-    Check for distribution-signed packages from older or different releases.
+    Check for distribution-signed packages with a release tag of an older major version.
 
-    This actor detects distribution-signed packages with release tags that
-    do not match the current system's version (e.g., .el7 or .el8 packages
-    on an EL9 system). Such packages can cause system instability, upgrade
-    failures, or result in unsupported configurations.
+    This actor detects packages signed by the distribution whose release tag
+    refers to an older major version than the installed one (e.g. .el7 or .el8
+    packages on an EL9 system). Such packages are typically left over from a
+    previous in-place upgrade that did not upgrade them.
 
-    When older release packages are detected, the upgrade is inhibited with
-    clear remediation guidance for the user.
+    The produced report is informational only and does not inhibit the upgrade,
+    as some packages are built against an older major version on purpose and are
+    expected to be used on newer systems.
     """
 
     name = 'check_older_release_packages'

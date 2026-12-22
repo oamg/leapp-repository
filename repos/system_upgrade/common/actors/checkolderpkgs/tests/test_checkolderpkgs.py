@@ -87,9 +87,9 @@ def test_no_older_packages_no_report(monkeypatch):
     assert not reporting.create_report.called
 
 
-def test_older_packages_creates_inhibitor(monkeypatch):
+def test_older_packages_creates_report(monkeypatch):
     """
-    Test that an inhibitor report is created when older packages are detected.
+    Test that a non-inhibiting report is created when older packages are detected.
     """
     logger = logger_mocked()
     monkeypatch.setattr(reporting, 'create_report', create_report_mocked())
@@ -136,12 +136,15 @@ def test_older_packages_creates_inhibitor(monkeypatch):
     assert len(reporting.create_report.reports) == 1
 
     report = reporting.create_report.reports[0]
-    assert report['title'] == 'Distribution-signed packages from different releases detected'
+    assert report['title'] == 'Packages with a release tag of an older major version detected'
     assert 'old-package-el7' in report['summary']
     assert 'old-package-el8' in report['summary']
     assert '2 package(s)' in report['summary']
-    assert report['severity'] == reporting.Severity.HIGH
-    assert is_inhibitor(report)
+    assert 'current-package' not in report['summary']
+    assert report['severity'] == reporting.Severity.MEDIUM
+    # The upgrade must not be blocked: some packages are built against an older
+    # major version on purpose and are expected to work on newer systems.
+    assert not is_inhibitor(report)
 
 
 def test_multiple_installed_rpm_messages(monkeypatch):
@@ -223,8 +226,10 @@ def test_many_older_packages_truncates_list(monkeypatch):
     assert reporting.create_report.called
     report = reporting.create_report.reports[0]
     assert '25 package(s)' in report['summary']
-    # Should show message about additional packages
-    assert 'and 5 more packages' in report['summary']
+    # Only MAX_DISPLAYED_PACKAGES are listed, the rest is summarised
+    assert 'old-package-0 (release: 1.el7)' in report['summary']
+    assert 'old-package-24' not in report['summary']
+    assert 'and 5 more' in report['summary']
 
 
 def test_package_with_no_release_field(monkeypatch):
@@ -260,7 +265,7 @@ def test_package_with_no_release_field(monkeypatch):
 
 def test_remediation_hint_in_report(monkeypatch):
     """
-    Test that the inhibitor report contains proper remediation guidance.
+    Test that the report contains proper remediation guidance.
     """
     logger = logger_mocked()
     monkeypatch.setattr(reporting, 'create_report', create_report_mocked())
@@ -291,4 +296,5 @@ def test_remediation_hint_in_report(monkeypatch):
     # Check that remediation contains key information
     remediation = report.get('detail', {}).get('remediations', [{}])[0].get('context', '')
     assert 'dnf remove' in remediation
-    assert 'distribution-signed packages' in remediation
+    assert 'yum' not in remediation.lower()
+    assert 'previous in-place upgrade' in remediation

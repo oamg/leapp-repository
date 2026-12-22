@@ -2,8 +2,11 @@ import re
 
 from leapp import reporting
 from leapp.libraries.common.config.version import get_source_major_version
-from leapp.libraries.stdlib import api
+from leapp.libraries.stdlib import api, format_list
 from leapp.models import DistributionSignedRPM
+
+# Number of packages listed in the report before the list is truncated
+MAX_DISPLAYED_PACKAGES = 20
 
 
 def process():
@@ -13,7 +16,7 @@ def process():
     older_packages = _get_older_release_packages()
 
     if older_packages:
-        _inhibit_upgrade(older_packages)
+        _report_older_packages(older_packages)
         return
 
     api.current_logger().debug('No distribution-signed packages from older releases detected.')
@@ -76,44 +79,53 @@ def _is_older_release(release_string, current_version):
     return release_ver_int < current_ver_int
 
 
-def _inhibit_upgrade(older_packages):
+def _report_older_packages(older_packages):
     """
-    Create an inhibitor report for detected older release packages.
+    Report detected packages that carry a release tag of an older major version.
+
+    The report is informational on purpose. Such packages do not prevent the
+    in-place upgrade: some of them are shipped intentionally and are expected to
+    be used on newer systems. The goal is to give the administrator a chance to
+    review them before the upgrade.
 
     Args:
         older_packages (list): List of tuples (package_name, release_string)
     """
-    # Limit displayed packages to first 20 to avoid overly long reports
-    max_display = 20
-    package_list = [
-        '- {} (release: {})'.format(name, release)
-        for name, release in older_packages[:max_display]
+    displayed = [
+        '{} (release: {})'.format(name, release)
+        for name, release in older_packages[:MAX_DISPLAYED_PACKAGES]
     ]
 
-    if len(older_packages) > max_display:
-        package_list.append(
-            '... and {} more packages'.format(len(older_packages) - max_display)
+    if len(older_packages) > MAX_DISPLAYED_PACKAGES:
+        displayed.append(
+            'and {} more'.format(len(older_packages) - MAX_DISPLAYED_PACKAGES)
         )
 
-    title = 'Distribution-signed packages from different releases detected'
     summary = (
-        'The system contains {} distribution-signed package(s) from older releases:\n\n{}\n\n'
-        'These packages may cause system instability, upgrade failures, or result in '
-        'unsupported configurations after the upgrade.'
-        .format(len(older_packages), '\n'.join(package_list))
+        'The system contains {} package(s) signed by the distribution whose release tag'
+        ' refers to an older major version than the one currently installed. Such packages'
+        ' are usually left over from a previous in-place upgrade, where they were not'
+        ' upgraded to the version of the current system. They are not necessarily a problem:'
+        ' some packages are built against an older major version on purpose and are expected'
+        ' to work on newer systems. However, leftovers from a previous upgrade can make the'
+        ' system harder to support and may behave unexpectedly after the upgrade.'
+        ' The list of detected packages:{}'
+        .format(len(older_packages), format_list(displayed))
     )
 
     remediation_hint = (
-        'Before proceeding with the upgrade, remove the affected distribution-signed packages '
-        'using "dnf remove <package-name>". If any of these packages are still needed after the '
-        'upgrade, they should be installed from repositories for the target system version.'
+        'Review the listed packages and decide for each of them whether it is still needed.'
+        ' Packages that are leftovers from a previous in-place upgrade can be removed using'
+        ' "dnf remove <package>", or updated to a build for the current system if a newer'
+        ' build is available in the enabled repositories.'
     )
 
     reporting.create_report([
-        reporting.Title(title),
+        reporting.Title('Packages with a release tag of an older major version detected'),
         reporting.Summary(summary),
         reporting.Remediation(hint=remediation_hint),
-        reporting.Severity(reporting.Severity.HIGH),
-        reporting.Groups([reporting.Groups.INHIBITOR]),
+        reporting.Severity(reporting.Severity.MEDIUM),
+        reporting.Groups([reporting.Groups.SANITY]),
+        reporting.Key('a37679263bde6e4f438ee53f811a10bcfe679e16'),
         reporting.RelatedResource('package', 'rpm'),
     ])
