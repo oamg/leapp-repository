@@ -197,9 +197,10 @@ def test_add_upgrade_boot_entry_success(monkeypatch, distro, efientry):
     monkeypatch.setattr(os.path, 'exists', lambda path: True)
     monkeypatch.setattr(api, 'current_actor', CurrentActorMocked(src_distro=distro))
 
-    def add_boot_entry_mocked(label, efi_path):
+    def add_boot_entry_mocked(label, efi_path, add_to_boot_order=True):
         assert label == addupgradebootloader.UPGRADE_EFI_ENTRY_LABEL
         assert efi_path == '\\EFI\\leapp\\shimaa64.efi'
+        assert add_to_boot_order is False
         return TEST_UPGRADE_EFI_ENTRY
 
     monkeypatch.setattr(efi, 'add_boot_entry', add_boot_entry_mocked)
