@@ -437,6 +437,27 @@ def test_copy_files_to_userspace_regular_file(monkeypatch):
     tus_userspacebuild._copy_files_to_userspace(context, [copy_file])
 
     assert context.copy_to_calls == [('/host/file', '/target/file')]
+    assert context.makedirs_calls[0][0] == '/target'
+
+
+def test_copy_files_to_userspace_file_before_parent_dir(tmp_path, monkeypatch):
+    """RHEL-121441: directory tasks must not wipe earlier file copies under dst."""
+    host_file = tmp_path / 'file.txt'
+    host_file.write_text('data')
+    host_dir = tmp_path / 'dir'
+    host_dir.mkdir()
+
+    context = MockContext()
+    files = [
+        CopyFile(src=str(host_file), dst='/parent/file.txt'),
+        CopyFile(src=str(host_dir), dst='/parent'),
+    ]
+
+    tus_userspacebuild._copy_files_to_userspace(context, files)
+
+    assert context.remove_tree_calls == ['/parent']
+    assert context.copytree_to_calls == [(str(host_dir), '/parent')]
+    assert context.copy_to_calls == [(str(host_file), '/parent/file.txt')]
 
 
 def test_create_target_userspace_dir_success(monkeypatch):

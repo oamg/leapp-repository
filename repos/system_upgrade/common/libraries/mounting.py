@@ -259,6 +259,42 @@ class IsolatedActions:
         return cls._isolated
 
 
+def _copy_task_sort_key(task):
+    """Sort key: directories before files, shallower destinations before deeper ones."""
+    dst = os.path.abspath(task.dst or task.src)
+    depth = dst.rstrip(os.sep).count(os.sep)
+    return (0 if os.path.isdir(task.src) else 1, depth, dst)
+
+
+def copy_files_to(context, files):
+    """
+    Copy host files and directories into an isolated context.
+
+    Directory tasks replace the destination (``remove_tree`` then ``copytree_to``).
+    File tasks create missing parent directories and then ``copy_to``.
+
+    Tasks are applied with directories before files, and parent directories before
+    children. That ordering prevents a later directory copy from wiping files that
+    were already placed under the same destination path (RHEL-121441).
+
+    Empty ``dst`` values are treated as ``src`` (same convention as CopyFile).
+
+    :param context: An :class:`IsolatedActions` (or compatible) instance.
+    :param files: Iterable of objects with ``src`` and ``dst`` attributes.
+    """
+    ordered = sorted(files, key=_copy_task_sort_key)
+    for file_task in ordered:
+        dst = file_task.dst or file_task.src
+        if os.path.isdir(file_task.src):
+            context.remove_tree(dst)
+            context.copytree_to(file_task.src, dst)
+        else:
+            parent = os.path.dirname(dst)
+            if parent and parent != os.sep:
+                context.makedirs(parent)
+            context.copy_to(file_task.src, dst)
+
+
 class ChrootActions(IsolatedActions):
     """ Isolation with chroot """
 

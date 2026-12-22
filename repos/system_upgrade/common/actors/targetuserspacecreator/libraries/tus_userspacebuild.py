@@ -314,21 +314,15 @@ def _copy_files_to_userspace(context_tus, files):
 
     Each copy task's ``dst`` is expected to be already populated (by
     ``tus_inputdata._normalize_copy_files``); this function does not fill it in.
-    Directories are removed at the destination first and then copied recursively,
-    while regular files are copied directly.
+    Ordering and directory replacement semantics are handled by
+    :func:`mounting.copy_files_to` (directories before files; RHEL-121441).
 
     :param context_tus: The target userspace context.
     :type context_tus: mounting.IsolatedActions
     :param files: Files/directories to copy from the host into the context.
     :type files: List[CopyFile]
     """
-    for file_task in files:
-        # dst is guaranteed populated by tus_inputdata._normalize_copy_files.
-        if os.path.isdir(file_task.src):
-            context_tus.remove_tree(file_task.dst)
-            context_tus.copytree_to(file_task.src, file_task.dst)
-        else:
-            context_tus.copy_to(file_task.src, file_task.dst)
+    mounting.copy_files_to(context_tus, files)
 
 
 def _create_target_userspace_dir(dst_path):
