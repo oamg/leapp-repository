@@ -188,7 +188,6 @@ def _install_initram_deps(packages):
         used_repos=used_repos)
 
 
-# duplicate of _copy_files from userspacegen.py
 def _copy_files(context, files):
     """
     Copy the files/dirs from the host to the `context` userspace
@@ -201,12 +200,7 @@ def _copy_files(context, files):
     for file_task in files:
         if not file_task.dst:
             file_task.dst = file_task.src
-        if os.path.isdir(file_task.src):
-            context.remove_tree(file_task.dst)
-            context.copytree_to(file_task.src, file_task.dst)
-        else:
-            context.makedirs(os.path.dirname(file_task.dst))
-            context.copy_to(file_task.src, file_task.dst)
+    mounting.copy_files_to(context, files)
 
 
 # TODO(pstodulk): think about possibility to split this part to different actor
