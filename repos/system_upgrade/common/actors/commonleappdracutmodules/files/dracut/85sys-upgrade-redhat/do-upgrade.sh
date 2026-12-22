@@ -46,7 +46,55 @@ else
 fi
 export NSPAWN_OPTS="$NSPAWN_OPTS --keep-unit --register=no --timezone=off --resolv-conf=off"
 
+# Run mount -a while skipping API/pseudo mounts such as /run.
+# Remounting /run from fstab stacks an empty tmpfs and breaks the upgrade
+# (systemd-nspawn expects /run/systemd, ...). See RHEL-93148.
+leapp_mount_a() {
+    local fstab="${1:-/etc/fstab}"
+    local filtered
 
+    [ -f "$fstab" ] || return 0
+
+    filtered="$(mktemp)" || {
+        mount -a || :
+        return 0
+    }
+
+    # Drop exact /run and /run/lock (and other API mounts); keep /run/user etc.
+    awk '
+        BEGIN { FS = "[ \t]+" }
+        /^[[:space:]]*#/ || NF == 0 { print; next }
+        {
+            mp = $2
+            sub(/\/$/, "", mp)
+            if (mp == "/run" || mp == "/run/lock" ||
+                mp == "/proc" || mp == "/sys" ||
+                mp == "/sys/fs/cgroup" || mp == "/sys/fs/selinux" ||
+                mp == "/sys/kernel/debug" || mp == "/sys/kernel/security" ||
+                mp == "/dev/shm" || mp == "/dev/pts" ||
+                mp == "/dev/mqueue" || mp == "/dev/hugepages")
+                next
+            print
+        }
+    ' "$fstab" > "$filtered"
+
+    if mount --help 2>&1 | grep -q -- '--fstab\|[[:space:]]-T'; then
+        mount -a -T "$filtered" || :
+        rm -f "$filtered"
+        return 0
+    fi
+
+    # Fallback when mount(8) has no -T (e.g. older util-linux): rewrite briefly.
+    if cp -a "$fstab" "${fstab}.leapp_mounta_backup" 2>/dev/null; then
+        cat "$filtered" > "$fstab"
+        mount -a || :
+        cat "${fstab}.leapp_mounta_backup" > "$fstab"
+        rm -f "${fstab}.leapp_mounta_backup"
+    else
+        mount -a || :
+    fi
+    rm -f "$filtered"
+}
 
 #
 # Temp for collecting and preparing tarball
@@ -237,7 +285,7 @@ do_upgrade() {
     #       specify where the root is, e.g. --root=/sysroot
     # TODO: update: systemd-nspawn
     # shellcheck disable=SC2086  # The NSPAWN_OPTS and args variables are not quoted since they are supposed to expand into multiple arguments
-    /usr/bin/systemd-nspawn $NSPAWN_OPTS -D "$NEWROOT" /usr/bin/bash -c "mount -a || : ; $LEAPPBIN upgrade --resume $args"
+    /usr/bin/systemd-nspawn $NSPAWN_OPTS -D "$NEWROOT" /usr/bin/bash -c "$(declare -f leapp_mount_a); leapp_mount_a ; $LEAPPBIN upgrade --resume $args"
     rv=$?
 
     # NOTE: flush the cached content to disk to ensure everything is written
@@ -270,7 +318,7 @@ do_upgrade() {
         # work now as well. Later this should be probably modified as we will
         # need to handle more stuff around storage at all.
         # shellcheck disable=SC2086  # The NSPAWN_OPTS and args variables are not quoted since they are supposed to expand into multiple arguments
-        /usr/bin/systemd-nspawn $NSPAWN_OPTS -D "$NEWROOT" /usr/bin/bash -c "mount -a || : ; /usr/bin/python3 -B $LEAPP3_BIN upgrade --resume $args"
+        /usr/bin/systemd-nspawn $NSPAWN_OPTS -D "$NEWROOT" /usr/bin/bash -c "$(declare -f leapp_mount_a); leapp_mount_a ; /usr/bin/python3 -B $LEAPP3_BIN upgrade --resume $args"
         rv=$?
     fi
 
@@ -326,8 +374,8 @@ save_journal() {
 
         # We need to run the actual saving of leapp-upgrade.log in a container and mount everything before, to be
         # sure /var/log is mounted in case it is on a separate partition.
-        local store_cmd="mount -a || : "
-        local store_cmd="$store_cmd; cat /tmp-leapp-upgrade.log >> /var/log/leapp/leapp-upgrade.log"
+        local store_cmd
+        store_cmd="$(declare -f leapp_mount_a); leapp_mount_a ; cat /tmp-leapp-upgrade.log >> /var/log/leapp/leapp-upgrade.log"
 
         /usr/bin/systemd-nspawn $NSPAWN_OPTS -D "$NEWROOT" /usr/bin/bash -c "$store_cmd"
 
