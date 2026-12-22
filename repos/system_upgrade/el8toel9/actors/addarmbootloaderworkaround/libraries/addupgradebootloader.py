@@ -140,7 +140,11 @@ def _add_upgrade_boot_entry(efibootinfo):
         return upgrade_boot_entry
 
     try:
-        return efi.add_boot_entry(UPGRADE_EFI_ENTRY_LABEL, efi_path)
+        # Do not prepend the temporary upgrade entry to BootOrder; BootNext is
+        # used for the one-shot upgrade reboot (RHEL-220570).
+        return efi.add_boot_entry(
+            UPGRADE_EFI_ENTRY_LABEL, efi_path, add_to_boot_order=False
+        )
     except efi.EFIError as e:
         raise StopActorExecutionError(
             "Unable to add a new UEFI bootloader entry for upgrade: {}".format(e)

@@ -354,6 +354,119 @@ def test_add_boot_entry_success(monkeypatch):
     assert result.label == 'test entry'
 
 
+def test_add_boot_entry_without_boot_order_create_only(monkeypatch):
+    """--create-only leaves BootOrder unchanged; no reorder needed."""
+    monkeypatch.setattr(efi, 'get_efi_partition', lambda: '/dev/sda1')
+    monkeypatch.setattr(efi, 'get_partition_number', lambda device: '1')
+    monkeypatch.setattr(efi, 'blk_dev_from_partition', lambda _part: '/dev/sda')
+    monkeypatch.setattr(api, 'current_logger', logger_mocked())
+
+    run_calls = []
+
+    def mock_run(cmd):
+        run_calls.append(cmd)
+
+    monkeypatch.setattr(efi, 'run', mock_run)
+
+    new_entry = efi.EFIBootLoaderEntry(
+        '000C',
+        'test entry',
+        True,
+        r'File(\EFI\TEST\SHIMX64.EFI)',
+    )
+    original_entries = list(EFIBOOTMGR_OUTPUT_ENTRIES.values())
+    # New entry exists but is intentionally absent from BootOrder
+    after_create = MockEFIBootInfo(original_entries + [new_entry])
+    after_create.boot_order = tuple(entry.boot_number for entry in original_entries)
+
+    efibootinfo_calls = {'count': 0}
+
+    def mock_efibootinfo():
+        efibootinfo_calls['count'] += 1
+        if efibootinfo_calls['count'] == 1:
+            return MockEFIBootInfo(original_entries)
+        return after_create
+
+    monkeypatch.setattr(efi, 'EFIBootInfo', mock_efibootinfo)
+
+    result = efi.add_boot_entry(
+        "test entry", "\\EFI\\test\\shimx64.efi", add_to_boot_order=False
+    )
+    assert result.label == 'test entry'
+    assert result.boot_number == '000C'
+    assert run_calls == [[
+        '/usr/sbin/efibootmgr',
+        '--create-only',
+        '--disk', '/dev/sda',
+        '--part', '1',
+        '--loader', '\\EFI\\test\\shimx64.efi',
+        '--label', 'test entry',
+    ]]
+
+
+def test_add_boot_entry_without_boot_order_restores_order(monkeypatch):
+    """Firmware prepended the entry; restore the original BootOrder."""
+    monkeypatch.setattr(efi, 'get_efi_partition', lambda: '/dev/sda1')
+    monkeypatch.setattr(efi, 'get_partition_number', lambda device: '1')
+    monkeypatch.setattr(efi, 'blk_dev_from_partition', lambda _part: '/dev/sda')
+    monkeypatch.setattr(api, 'current_logger', logger_mocked())
+
+    run_calls = []
+
+    def mock_run(cmd):
+        run_calls.append(cmd)
+
+    monkeypatch.setattr(efi, 'run', mock_run)
+
+    new_entry = efi.EFIBootLoaderEntry(
+        '000C',
+        'test entry',
+        True,
+        r'File(\EFI\TEST\SHIMX64.EFI)',
+    )
+    original_entries = list(EFIBOOTMGR_OUTPUT_ENTRIES.values())
+    original_order = tuple(entry.boot_number for entry in original_entries)
+    # Firmware put the new entry first in BootOrder
+    after_create = MockEFIBootInfo([new_entry] + original_entries)
+
+    efibootinfo_calls = {'count': 0}
+
+    def mock_efibootinfo():
+        efibootinfo_calls['count'] += 1
+        if efibootinfo_calls['count'] == 1:
+            info = MockEFIBootInfo(original_entries)
+            info.boot_order = original_order
+            return info
+        return after_create
+
+    monkeypatch.setattr(efi, 'EFIBootInfo', mock_efibootinfo)
+
+    result = efi.add_boot_entry(
+        "test entry", "\\EFI\\test\\shimx64.efi", add_to_boot_order=False
+    )
+    assert result.label == 'test entry'
+    assert run_calls[0][1] == '--create-only'
+    assert run_calls[1] == [
+        '/usr/sbin/efibootmgr',
+        '--bootorder',
+        ','.join(original_order),
+    ]
+
+
+def test_set_boot_order(monkeypatch):
+    run_calls = []
+    monkeypatch.setattr(api, 'current_logger', logger_mocked())
+    monkeypatch.setattr(efi, 'run', lambda cmd: run_calls.append(cmd))
+
+    efi.set_boot_order(['0003', '0001', '0002'])
+    assert run_calls == [
+        ['/usr/sbin/efibootmgr', '--bootorder', '0003,0001,0002'],
+    ]
+
+    with pytest.raises(efi.EFIError, match='empty UEFI BootOrder'):
+        efi.set_boot_order([])
+
+
 def test_add_boot_entry_command_failure(monkeypatch):
     monkeypatch.setattr(efi, 'get_efi_partition', lambda: '/dev/sda1')
     monkeypatch.setattr(efi, 'get_partition_number', lambda device: '1')

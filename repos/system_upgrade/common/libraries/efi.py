@@ -281,12 +281,80 @@ def get_boot_entry(efibootinfo, label, efi_bin_path):
     return None
 
 
-def add_boot_entry(label, efi_bin_path):
+def set_boot_order(boot_order):
+    """
+    Set the UEFI BootOrder to the given sequence of boot numbers.
+
+    :param boot_order: Boot numbers in the desired order (e.g. ['0001', '0002'])
+    :type boot_order: list[str]|tuple[str]
+    :raises EFIError: When failed to set the boot order
+    """
+    if not boot_order:
+        raise EFIError('Cannot set an empty UEFI BootOrder.')
+
+    boot_order_value = ','.join(boot_order)
+    api.current_logger().debug('Setting BootOrder to {}'.format(boot_order_value))
+    try:
+        run(['/usr/sbin/efibootmgr', '--bootorder', boot_order_value])
+    except CalledProcessError as e:
+        raise EFIError(
+            'Failed to set UEFI BootOrder to {}.'.format(boot_order_value)
+        ) from e
+
+
+def _ensure_entry_not_preferred_in_boot_order(boot_number, original_boot_order, efibootinfo):
+    """
+    Keep a temporary boot entry from becoming the preferred BootOrder entry.
+
+    Prefer restoring the BootOrder captured before the entry was created so the
+    new entry is not listed at all. Some firmwares still place the entry into
+    BootOrder even when created with --create-only; if restoring is not
+    possible, move the entry to the end of BootOrder instead.
+    """
+    current_order = list(efibootinfo.boot_order)
+    if boot_number not in current_order:
+        return
+
+    if original_boot_order is not None and boot_number not in original_boot_order:
+        try:
+            api.current_logger().info(
+                'Restoring original BootOrder after creating temporary UEFI entry {}.'.format(
+                    boot_number
+                )
+            )
+            set_boot_order(original_boot_order)
+            return
+        except EFIError as err:
+            api.current_logger().warning(
+                'Failed to restore original BootOrder after creating UEFI entry {}: {}. '
+                'Falling back to placing the entry at the end of BootOrder.'.format(
+                    boot_number, err
+                )
+            )
+
+    desired_order = [entry for entry in current_order if entry != boot_number] + [boot_number]
+    if desired_order == current_order:
+        return
+
+    api.current_logger().info(
+        'Moving UEFI entry {} to the end of BootOrder.'.format(boot_number)
+    )
+    set_boot_order(desired_order)
+
+
+def add_boot_entry(label, efi_bin_path, add_to_boot_order=True):
     """
     Add a new boot entry to the UEFI bootloader
 
-    Uses /usr/sbin/efibootmgr under the hood, which sets the new entry to be
-    the first in boot order.
+    Uses /usr/sbin/efibootmgr under the hood. By default (`add_to_boot_order=True`)
+    this uses ``--create``, which places the new entry first in BootOrder.
+
+    When `add_to_boot_order` is False, the entry is created with ``--create-only``
+    so BootOrder is left unchanged. Leapp relies on BootNext for one-shot boot
+    into temporary upgrade entries; keeping BootOrder intact avoids leaving the
+    upgrade entry first after a failed upgrade. If firmware still inserts the
+    entry into BootOrder, the original order is restored when possible,
+    otherwise the entry is moved to the end.
 
     Note that this function doesn't check whether the entry already exists
     before adding it. It does sanity check after adding it whether it was
@@ -296,6 +364,8 @@ def add_boot_entry(label, efi_bin_path):
     :type label: str
     :param efi_bin_path: Canonical path to the UEFI binary for the entry
     :type efi_bin_path: str
+    :param add_to_boot_order: Whether the new entry should be added to BootOrder
+    :type add_to_boot_order: bool
     :return: The newly added entry
     :rtype: EFIBootLoaderEntry
     :raises EFIError: When failed to add the entry
@@ -315,9 +385,19 @@ def add_boot_entry(label, efi_bin_path):
             'Failed to determine the device containing ESP: {}'.format(e)
         ) from e
 
+    original_boot_order = None
+    if not add_to_boot_order:
+        try:
+            original_boot_order = list(EFIBootInfo().boot_order)
+        except EFIError as err:
+            api.current_logger().warning(
+                'Unable to read BootOrder before creating UEFI entry: {}'.format(err)
+            )
+
+    create_flag = '--create' if add_to_boot_order else '--create-only'
     cmd = [
         '/usr/sbin/efibootmgr',
-        '--create',
+        create_flag,
         '--disk', efi_dev,
         '--part', str(esp_number),
         '--loader', efi_bin_path,
@@ -338,6 +418,12 @@ def add_boot_entry(label, efi_bin_path):
         raise EFIError(
             f"Unable to find the new UEFI bootloader entry '{label}' after adding it."
         )
+
+    if not add_to_boot_order:
+        _ensure_entry_not_preferred_in_boot_order(
+            new_entry.boot_number, original_boot_order, efibootinfo
+        )
+
     return new_entry
 
 
