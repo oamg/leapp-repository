@@ -138,7 +138,7 @@ class SELinuxApplyCustom(Actor):
                     'Error importing SELinux customizations in a single transaction:'
                     '{}\nRetrying -- now each command will be applied separately.'.format(e.stderr)
                 )
-                for cmd in custom.commands:
+                for cmd in selinuxapplycustom.users_first(custom.commands):
                     try:
                         run(['semanage', 'import'], stdin='{}\n'.format(cmd))
                     except CalledProcessError as e:
