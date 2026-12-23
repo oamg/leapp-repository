@@ -2,6 +2,7 @@ import os
 
 from leapp import reporting
 from leapp.actors import Actor
+from leapp.libraries.actor import networkdeprecations
 from leapp.libraries.common.distro import DISTRO_REPORT_NAMES
 from leapp.libraries.stdlib import format_list
 from leapp.models import IfCfg, NetworkManagerConfig, Report
@@ -24,7 +25,7 @@ class CheckNetworkDeprecations9to10(Actor):
     tags = (ChecksPhaseTag, IPUWorkflowTag,)
 
     @staticmethod
-    def report_dhclient():
+    def report_dhclient(config_files=None):
         title = 'Deprecated DHCP plugin configured'
         summary = (
             'NetworkManager is configured to use the "dhclient" DHCP module.'
@@ -32,9 +33,35 @@ class CheckNetworkDeprecations9to10(Actor):
             ' along with any dhcp-client specific configuration.'
         ).format_map(DISTRO_REPORT_NAMES)
 
-        remediation = ('Remove "dhcp=dhclient" line from "[main]" section from all'
-                       ' configuration files in "/etc/NetworkManager". Review'
-                       ' configuration in "/etc/dhcp", which will be ignored.')
+        if config_files is None:
+            config_files = networkdeprecations.find_dhclient_config_files()
+
+        if config_files:
+            summary += (
+                ' The following configuration file(s) set dhcp=dhclient:{}'
+            ).format(format_list(config_files))
+            remediation = (
+                'Remove the "dhcp=dhclient" line from the "[main]" section in the'
+                ' listed file(s). Progressive upgrades from RHEL 7 often leave'
+                ' this setting in'
+                ' "/usr/lib/NetworkManager/conf.d/10-dhcp-dhclient.conf", not'
+                ' only under "/etc/NetworkManager". Review configuration in'
+                ' "/etc/dhcp", which will be ignored on the target system.'
+            )
+            related = [
+                reporting.RelatedResource('file', path) for path in config_files
+            ]
+        else:
+            remediation = (
+                'Remove the "dhcp=dhclient" line from the "[main]" section in'
+                ' NetworkManager configuration under "/etc/NetworkManager" and'
+                ' "/usr/lib/NetworkManager/conf.d" (for example'
+                ' "10-dhcp-dhclient.conf" left from a RHEL 7 to 8 upgrade).'
+                ' Use "NetworkManager --print-config" to locate the setting.'
+                ' Review configuration in "/etc/dhcp", which will be ignored.'
+            )
+            related = []
+
         reporting.create_report([
             reporting.Title(title),
             reporting.Summary(summary),
@@ -44,7 +71,7 @@ class CheckNetworkDeprecations9to10(Actor):
             reporting.Groups([reporting.Groups.INHIBITOR]),
             reporting.RelatedResource('package', 'dhcp-client'),
             reporting.RelatedResource('package', 'NetworkManager'),
-        ])
+        ] + related)
 
     @staticmethod
     def report_ifcfg_rules(conn):
