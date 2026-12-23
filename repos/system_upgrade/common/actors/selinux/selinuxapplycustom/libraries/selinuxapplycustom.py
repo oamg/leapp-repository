@@ -73,6 +73,14 @@ def back_up_failed(module_path):
         return
 
 
+# "semanage export" lists "login" before "user", but a login mapping to a
+# custom SELinux user can only be added once that user exists
+def users_first(commands):
+    users = [cmd for cmd in commands if cmd.split()[:1] == ['user']]
+    others = [cmd for cmd in commands if cmd.split()[:1] != ['user']]
+    return users + others
+
+
 # Work around a "semanage import bug" by replacing "-a" (add) with -m (modify)
 def modify_instead_of_add(command):
     com = command.split()
